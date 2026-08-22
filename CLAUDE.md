@@ -48,9 +48,18 @@ pnpm dev           # 개발 서버 (http://localhost:3000)
 pnpm build         # 프로덕션 빌드
 pnpm start         # 빌드 결과 실행
 pnpm lint          # ESLint 검사
+pnpm lint:fix      # ESLint 검사 + 자동 수정
+pnpm test          # Vitest (watch 모드)
+pnpm test:run      # Vitest 1회 실행 — CI가 쓰는 방식
+pnpm test:ui       # Vitest UI (브라우저에서 결과 확인)
 ```
 
-테스트 프레임워크는 설정되어 있지 않다.
+테스트는 **Vitest + React Testing Library**(jsdom)를 쓴다. 설정은 `vitest.config.mts`,
+공통 준비는 `vitest.setup.ts`에 있다. `globals: true`이므로 `it`/`expect`는 import 없이 쓴다.
+CI에서는 watch 모드로 멈추지 않도록 반드시 `vitest run`을 쓴다.
+
+> ⚠️ `vitest.config.mts`의 `passWithNoTests: true`는 테스트 파일이 아직 없는 스캐폴드 단계의
+> 임시 조치다. 기능 구현을 시작하면 이 옵션을 제거해야 "테스트 없이 CI 통과"가 막힌다.
 
 ## 아키텍처
 
@@ -62,7 +71,10 @@ Next.js **App Router** + TypeScript(strict) + **Tailwind CSS v4**.
 - `src/app/globals.css` — Tailwind 지시어.
 - `public/images/product-01.png` ~ `product-06.png` — 상품 6종 이미지 (PRD 샘플 데이터의 `imageUrl`과 1:1 대응).
 - `next.config.ts` — `images.unoptimized: true`. 실습 중 같은 파일명으로 이미지를 교체해도 `next/image` 캐시 때문에 옛 이미지가 남는 문제를 피하려는 설정이다.
-- **경로 별칭**: `@/*` → `src/*` (tsconfig).
+- `eslint.config.mjs` — ESLint flat config. `eslint-config-next`의 `core-web-vitals` + `typescript`를 얹는다. Next.js 16에서 `next lint`가 제거되어 `eslint`를 직접 호출한다.
+- `vitest.config.mts` / `vitest.setup.ts` — Vitest 설정과 공통 준비(jest-dom 매처).
+- `.github/workflows/ci.yml` — push·PR 시 `pnpm lint`와 `pnpm exec vitest run`을 실행한다. DB 도입 전이라 Prisma 스텝은 주석 처리되어 있다.
+- **경로 별칭**: `@/*` → `src/*` (tsconfig, vitest 양쪽에 설정).
 
 ### 구현할 구조 (PRD 기준)
 
