@@ -258,6 +258,7 @@ Component (특정 UI 전용, 코드에서만 정의)
 | `color-action-primary-hover` | `green-70` | `#7ce9d5` |
 | `color-action-primary-pressed` | `green-80` | `#a8f0e3` |
 | `color-action-secondary` | `gray-0` (+테두리 `green-60`) | `gray-100` (+테두리 `gray-0`) |
+| `color-action-secondary-hover` | `green-10` | `#333333` |
 | `color-action-disabled` | `gray-15` | `#333333` |
 | `color-action-on-primary` | `gray-0` | `gray-100` |
 
@@ -333,6 +334,8 @@ PRD 범위인 `ProductCard`, `Header`, 그리고 앞으로 필요할 공통 요�
 | `button--primary-background` / `-hover` / `-pressed` / `-disabled` | `color-action-primary` / `-hover` / `-pressed` / `color-action-disabled` |
 | `button--primary-color` | `color-action-on-primary` |
 | `button--secondary-background` | `color-action-secondary` |
+| `button--secondary-background-hover` | `color-action-secondary-hover` |
+| `button--secondary-color` | `color-text-primary` |
 | `button--secondary-border-color` | `color-action-primary` |
 | `button--border-radius` | `radius-medium` |
 | `button--large-height` / `--medium-height` / `--small-height` | 56px / 48px / 40px (터치 타깃 ≥ 40px) |

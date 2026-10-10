@@ -178,6 +178,7 @@
   --hn-color-action-primary-hover:   var(--hn-color-green-70);
   --hn-color-action-primary-pressed: var(--hn-color-green-80);
   --hn-color-action-secondary:       var(--hn-color-gray-0);
+  --hn-color-action-secondary-hover: var(--hn-color-green-10);
   --hn-color-action-disabled:        var(--hn-color-gray-15);
   --hn-color-action-on-primary:      var(--hn-color-gray-0);
 
@@ -283,6 +284,7 @@
   --hn-color-action-primary-hover:   var(--hn-color-hc-green-hover);
   --hn-color-action-primary-pressed: var(--hn-color-hc-green-pressed);
   --hn-color-action-secondary:       var(--hn-color-gray-100);
+  --hn-color-action-secondary-hover: var(--hn-color-hc-gray-20);
   --hn-color-action-disabled:        var(--hn-color-hc-gray-20);
   --hn-color-action-on-primary:      var(--hn-color-gray-100);
 
@@ -323,6 +325,7 @@
   --hn-button--primary-background-disabled: var(--hn-color-action-disabled);
   --hn-button--primary-color:               var(--hn-color-action-on-primary);
   --hn-button--secondary-background:        var(--hn-color-action-secondary);
+  --hn-button--secondary-background-hover:  var(--hn-color-action-secondary-hover);
   --hn-button--secondary-border-color:      var(--hn-color-action-primary);
   --hn-button--secondary-color:             var(--hn-color-text-primary);
   --hn-button--border-radius:  var(--hn-radius-medium);
