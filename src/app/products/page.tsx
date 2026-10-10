@@ -14,12 +14,12 @@ export const metadata: Metadata = {
  */
 export default function ProductsPage() {
   return (
-    <div className="min-h-full bg-(--color-bg-subtle)">
-      <div className="mx-auto max-w-6xl px-4 py-8">
-        <h1 className="text-2xl font-bold leading-tight text-(--color-text-primary)">
+    <div className="min-h-full bg-(--hn-color-surface-brand-subtle)">
+      <div className="mx-auto max-w-6xl px-(--hn-space-gutter-page) py-(--hn-space-inset-section)">
+        <h1 className="[font:var(--hn-typo-heading-2)] tracking-(--hn-letter-spacing-heading) text-(--hn-color-text-basic)">
           상품 목록
         </h1>
-        <ul className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-(--hn-space-gap-grid) grid grid-cols-1 gap-(--hn-space-gap-grid) sm:grid-cols-2 lg:grid-cols-3">
           {products.map((product) => (
             <li key={product.id}>
               <ProductCard product={product} />
