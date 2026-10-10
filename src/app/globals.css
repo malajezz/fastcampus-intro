@@ -10,16 +10,16 @@
   }
 
   body {
-    background-color: var(--color-bg-primary);
-    color: var(--color-text-primary);
-    font-family: var(--font-sans);
+    background-color: var(--hn-color-surface-default);
+    color: var(--hn-color-text-basic);
+    font-family: var(--hn-font-family-base);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   /* 접근성 : 포커스 링 기본값 */
   :focus-visible {
-    outline: var(--ring-width) solid var(--color-border-focus);
-    outline-offset: var(--ring-offset);
+    outline: var(--hn-focus-ring-width) solid var(--hn-color-border-focus-ring);
+    outline-offset: var(--hn-focus-ring-offset);
   }
 }

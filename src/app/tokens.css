@@ -1,220 +1,454 @@
 /* ==========================================================================
    패캠스토어 디자인 토큰 시스템 (Design Tokens)
    ==========================================================================
-   참고: KRDS 3단계 토큰 구조 + 패스트캠퍼스 브랜드 팔레트 (docs/design-tokens.md)
-   계층: Primitive(@theme) → Semantic(:root/다크) → Component(:root)
+   구조: KRDS 3계층 (Primitive → Semantic → Component)
+   값:   하나금융그룹 사이트 스타일 기반 (docs/design-tokens.md)
+
+   사용 규칙
+   - 컴포넌트는 Semantic(--hn-color-*, --hn-space-*, --hn-typo-* …) 또는
+     Component(--hn-button--* …) 토큰만 쓴다. Primitive·hex 직접 사용 금지.
+   - Tailwind 에서는 임의값 구문으로 참조한다: bg-(--hn-color-surface-default)
+   - 모드: <html data-mode="high-contrast"> = 선명한 화면, 1023px 이하 = small
    ========================================================================== */
 
 /* ============================================================
-   1. PRIMITIVE TOKENS — Tailwind @theme
-   @theme 에 등록하면 bg-red-500, text-neutral-900, rounded-md,
-   shadow-md, text-2xs 등 유틸리티 클래스가 자동 생성된다.
+   1. PRIMITIVE — 원시값. Semantic 정의에서만 참조한다.
    ============================================================ */
-@theme {
-  /* ---- 브랜드 레드 (1차) ---- */
-  --color-red-50:  #fef2f4;
-  --color-red-100: #fde3e8;
-  --color-red-200: #fbc4cf;
-  --color-red-300: #f79da9;
-  --color-red-400: #f26a7e;
-  --color-red-500: #ed234b;
-  --color-red-600: #d61d42;
-  --color-red-700: #b01736;
-  --color-red-800: #8a122b;
-  --color-red-900: #640d20;
+:root {
+  /* ---- green : 브랜드 주색 (하나 그린) ---- */
+  --hn-color-green-5:  #f5fbfa;
+  --hn-color-green-10: #e5f4f1;
+  --hn-color-green-20: #bfe5dd;
+  --hn-color-green-30: #80cbbc;
+  --hn-color-green-40: #16a087;
+  --hn-color-green-50: #009178; /* 브랜드 기준색 — 흰 배경 대비 3.95:1, 텍스트 불가 */
+  --hn-color-green-60: #007a65; /* 텍스트·버튼 기준 — 5.29:1 */
+  --hn-color-green-70: #006b59;
+  --hn-color-green-80: #004e42;
+  --hn-color-green-90: #003129;
 
-  /* ---- 브랜드 틸/민트 (2차) ---- */
-  --color-teal-50:  #ecfdf9;
-  --color-teal-100: #d3f9ef;
-  --color-teal-200: #a9f2e0;
-  --color-teal-300: #7beacc;
-  --color-teal-400: #63e2c4;
-  --color-teal-500: #50e3c2;
-  --color-teal-600: #2bb69a;
-  --color-teal-700: #1f8f7b;
-  --color-teal-800: #17695b;
-  --color-teal-900: #0f463d;
+  /* ---- red : 브랜드 보조색 (하나 레드) ---- */
+  --hn-color-red-5:  #fdeef2;
+  --hn-color-red-10: #fbd5df;
+  --hn-color-red-50: #ed1651; /* 4.34:1, 텍스트 불가 */
+  --hn-color-red-60: #d1003f; /* 5.55:1 */
+  --hn-color-red-70: #a80033;
 
-  /* ---- 액센트 오렌지 ---- */
-  --color-orange-50:  #fff4ec;
-  --color-orange-100: #ffe4d1;
-  --color-orange-200: #ffc9a3;
-  --color-orange-300: #ffab75;
-  --color-orange-400: #ff8d52;
-  --color-orange-500: #ff7450;
-  --color-orange-600: #e85a36;
-  --color-orange-700: #c0452a;
-  --color-orange-800: #993420;
-  --color-orange-900: #6e2417;
+  /* ---- gray : 중립색 ---- */
+  --hn-color-gray-0:   #ffffff;
+  --hn-color-gray-5:   #f8f8f8;
+  --hn-color-gray-10:  #f2f2f2;
+  --hn-color-gray-15:  #eeeeee;
+  --hn-color-gray-20:  #dddddd; /* 구분선 전용 */
+  --hn-color-gray-30:  #cccccc;
+  --hn-color-gray-40:  #aaaaaa;
+  --hn-color-gray-50:  #888888; /* 3.54:1 — 입력 테두리, 텍스트 불가 */
+  --hn-color-gray-60:  #767676; /* 4.54:1 — 텍스트 최저선 */
+  --hn-color-gray-70:  #666666;
+  --hn-color-gray-80:  #444444;
+  --hn-color-gray-90:  #222222;
+  --hn-color-gray-100: #000000;
 
-  /* ---- 중립 그레이 ---- */
-  --color-neutral-0:   #ffffff;
-  --color-neutral-50:  #f9f9f9;
-  --color-neutral-100: #f2f2f2;
-  --color-neutral-200: #e6e8eb;
-  --color-neutral-300: #d3d3d3;
-  --color-neutral-400: #9b9ba0;
-  --color-neutral-500: #6e6e73;
-  --color-neutral-600: #424242;
-  --color-neutral-700: #282828;
-  --color-neutral-800: #171b1f;
-  --color-neutral-900: #121212;
+  /* ---- system : 상태색 (50 = 원본, 60 = 텍스트용) ---- */
+  --hn-color-blue-50:   #1092d4;
+  --hn-color-blue-60:   #0b6fa3;
+  --hn-color-orange-50: #cc7800;
+  --hn-color-orange-60: #9a5a00;
+  --hn-color-lime-50:   #429500;
+  --hn-color-lime-60:   #2f6b00;
 
-  /* ---- 상태 색상 ---- */
-  --color-success-500: #1f9d55;
-  --color-warning-500: #f5a623;
-  --color-danger-500:  #e11d48;
-  --color-info-500:    #174fe4;
+  /* ---- 선명한 화면(고대비) 전용 — 검정 배경 기준 7:1 이상 ---- */
+  --hn-color-hc-gray-5:  #111111;
+  --hn-color-hc-gray-20: #333333;
+  --hn-color-hc-green:   #4fe0c6;
+  --hn-color-hc-green-hover:   #7ce9d5;
+  --hn-color-hc-green-pressed: #a8f0e3;
+  --hn-color-hc-red:     #ff6b8e;
+  --hn-color-hc-yellow:  #ffd400;
 
-  /* ---- 간격(Spacing) - 4px 그리드 ----
-     Tailwind v4 는 --spacing(기본 0.25rem)에 숫자를 곱해 유틸리티를 생성한다.
-     즉 p-4 = 1rem(16px) = 설계서의 --space-4. 기본값과 일치하므로 별도 정의 생략. */
+  /* ---- alpha ---- */
+  --hn-color-alpha-black-30: rgba(0, 0, 0, 0.3);
+  --hn-color-alpha-black-70: rgba(0, 0, 0, 0.7);
 
-  /* ---- 라운드 ---- */
-  --radius-none: 0;
-  --radius-xs:  0.25rem; /* 4px  */
-  --radius-sm:  0.5rem;  /* 8px  */
-  --radius-md:  0.75rem; /* 12px */
-  --radius-lg:  1rem;    /* 16px */
-  --radius-xl:  1.5rem;  /* 24px */
-  --radius-full: 9999px;
+  /* ---- typography ---- */
+  --hn-font-family-base: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
+    system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --hn-font-weight-regular:  400;
+  --hn-font-weight-semibold: 600;
+  --hn-font-weight-bold:     700;
 
-  /* ---- 그림자 ---- */
-  --shadow-none: none;
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
-  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.04);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.05);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.05);
-  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.05);
+  --hn-font-size-12: 0.75rem;
+  --hn-font-size-14: 0.875rem;
+  --hn-font-size-16: 1rem;
+  --hn-font-size-18: 1.125rem;
+  --hn-font-size-20: 1.25rem;
+  --hn-font-size-24: 1.5rem;
+  --hn-font-size-30: 1.875rem;
+  --hn-font-size-36: 2.25rem;
+  --hn-font-size-40: 2.5rem;
+  --hn-font-size-48: 3rem;
 
-  /* ---- 타이포그래피 : 폰트 패밀리 ---- */
-  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans KR", Arial, sans-serif;
+  --hn-line-height-tight:   1.3;
+  --hn-line-height-normal:  1.5;
+  --hn-line-height-relaxed: 1.6;
+  --hn-letter-spacing-tight:  -0.02em;
+  --hn-letter-spacing-normal: 0;
 
-  /* ---- 타이포그래피 : 폰트 크기 ---- */
-  --text-2xs:  0.75rem;   /* 12px */
-  --text-xs:   0.8125rem; /* 13px */
-  --text-sm:   0.875rem;  /* 14px */
-  --text-base: 1rem;      /* 16px */
-  --text-md:   1.125rem;  /* 18px */
-  --text-lg:   1.25rem;   /* 20px */
-  --text-xl:   1.5rem;    /* 24px */
-  --text-2xl:  1.875rem;  /* 30px */
-  --text-3xl:  2.25rem;   /* 36px */
-  --text-4xl:  3rem;      /* 48px */
+  /* ---- spacing (4px 기준) ---- */
+  --hn-space-0:  0;
+  --hn-space-1:  0.25rem; /* 4  */
+  --hn-space-2:  0.5rem;  /* 8  */
+  --hn-space-3:  0.75rem; /* 12 */
+  --hn-space-4:  1rem;    /* 16 */
+  --hn-space-5:  1.25rem; /* 20 */
+  --hn-space-6:  1.5rem;  /* 24 */
+  --hn-space-8:  2rem;    /* 32 */
+  --hn-space-10: 2.5rem;  /* 40 */
+  --hn-space-12: 3rem;    /* 48 */
+  --hn-space-16: 4rem;    /* 64 */
+  --hn-space-20: 5rem;    /* 80 */
+
+  /* ---- radius ---- */
+  --hn-radius-0:    0;
+  --hn-radius-1:    0.25rem;  /* 4  */
+  --hn-radius-2:    0.375rem; /* 6  */
+  --hn-radius-3:    0.5rem;   /* 8  */
+  --hn-radius-4:    0.625rem; /* 10 — 하나 최빈값 */
+  --hn-radius-5:    1.25rem;  /* 20 */
+  --hn-radius-full: 9999px;
+
+  /* ---- shadow ---- */
+  --hn-shadow-1:       0 2px 4px 0 rgba(0, 0, 0, 0.18);
+  --hn-shadow-2:       0 3px 6px 0 rgba(0, 0, 0, 0.2);
+  --hn-shadow-3:       0 7px 20px 0 hsla(0, 0%, 78%, 0.6);
+  --hn-shadow-brand:   -3px 4px 20px 0 rgba(177, 201, 201, 0.35);
+  --hn-shadow-overlay: 0 0 12px 0 rgba(0, 0, 0, 0.3);
+
+  /* ---- border ---- */
+  --hn-border-width-1: 1px;
+  --hn-border-width-2: 2px;
+
+  /* ---- motion ---- */
+  --hn-duration-fast:   150ms;
+  --hn-duration-normal: 300ms;
+  --hn-duration-slow:   400ms;
+  --hn-easing-standard:   ease;
+  --hn-easing-decelerate: cubic-bezier(0, 0, 0.38, 0.9);
+
+  /* ---- layout ---- */
+  --hn-container-max: 80rem; /* 1280 */
+  --hn-z-index-header:   100;
+  --hn-z-index-dropdown: 200;
+  --hn-z-index-modal:    300;
+  --hn-z-index-toast:    400;
 }
 
 /* ============================================================
-   2. SEMANTIC TOKENS — :root (라이트 기본) / 다크
-   컴포넌트 스타일링은 주로 이 계층을 쓴다.
-   Tailwind 임의값 구문으로 참조: bg-(--color-bg-primary)
+   2. SEMANTIC — 역할 토큰. 모드별 값은 이 계층만 바뀐다.
    ============================================================ */
+
+/* ---- 2-1. 기본 모드 · large 화면 ---- */
 :root {
-  /* 배경 */
-  --color-bg-primary: #ffffff;
-  --color-bg-surface: #f2f2f2;
-  --color-bg-subtle:  #f9f9f9;
-  --color-bg-brand:   #ed234b;
+  /* text */
+  --hn-color-text-basic:    var(--hn-color-gray-90);
+  --hn-color-text-subtle:   var(--hn-color-gray-70);
+  --hn-color-text-disabled: var(--hn-color-gray-60);
+  --hn-color-text-primary:  var(--hn-color-green-60);
+  --hn-color-text-point:    var(--hn-color-red-60);
+  --hn-color-text-danger:   var(--hn-color-red-60);
+  --hn-color-text-inverse:  var(--hn-color-gray-0);
+  --hn-color-text-price:    var(--hn-color-gray-90);
 
-  /* 텍스트 */
-  --color-text-primary:   #121212;
-  --color-text-secondary: #6e6e73;
-  --color-text-tertiary:  #9b9ba0;
-  --color-text-inverse:   #ffffff;
-  --color-text-brand:     #ed234b;
-  --color-text-on-brand:  #ffffff;
+  /* surface */
+  --hn-color-surface-default:      var(--hn-color-gray-0);
+  --hn-color-surface-subtle:       var(--hn-color-gray-5);
+  --hn-color-surface-brand-subtle: var(--hn-color-green-5);
+  --hn-color-surface-raised:       var(--hn-color-gray-0);
+  --hn-color-surface-dim:          var(--hn-color-alpha-black-30);
 
-  /* 경계 */
-  --color-border-default: #d3d3d3;
-  --color-border-strong:  #9b9ba0;
-  --color-border-brand:   #ed234b;
-  --color-border-focus:   #174fe4;
+  /* border */
+  --hn-color-border-divider:     var(--hn-color-gray-20);
+  --hn-color-border-input:       var(--hn-color-gray-50);
+  --hn-color-border-input-focus: var(--hn-color-green-60);
+  --hn-color-border-danger:      var(--hn-color-red-60);
+  --hn-color-border-focus-ring:  var(--hn-color-green-60);
 
-  /* 브랜드 */
-  --color-brand-primary:   #ed234b;
-  --color-brand-secondary: #50e3c2;
-  --color-accent:          #ff7450;
+  /* action */
+  --hn-color-action-primary:         var(--hn-color-green-60);
+  --hn-color-action-primary-hover:   var(--hn-color-green-70);
+  --hn-color-action-primary-pressed: var(--hn-color-green-80);
+  --hn-color-action-secondary:       var(--hn-color-gray-0);
+  --hn-color-action-disabled:        var(--hn-color-gray-15);
+  --hn-color-action-on-primary:      var(--hn-color-gray-0);
 
-  /* 상태 */
-  --color-success: #1f9d55;
-  --color-warning: #f5a623;
-  --color-danger:  #e11d48;
-  --color-info:    #174fe4;
+  /* status */
+  --hn-color-status-info:           var(--hn-color-blue-60);
+  --hn-color-status-info-subtle:    #eaf5fb;
+  --hn-color-status-success:        var(--hn-color-lime-60);
+  --hn-color-status-success-subtle: #eef6e6;
+  --hn-color-status-warning:        var(--hn-color-orange-60);
+  --hn-color-status-warning-subtle: #fbf3e6;
+  --hn-color-status-danger:         var(--hn-color-red-60);
+  --hn-color-status-danger-subtle:  var(--hn-color-red-5);
 
-  /* 링(Ring) - 접근성 포커스 */
-  --ring-width:  2px;
-  --ring-offset: 2px;
+  /* brand — 로고·일러스트·대형 그래픽 전용. 텍스트·버튼 배경 금지 */
+  --hn-color-brand-primary: var(--hn-color-green-50);
+  --hn-color-brand-point:   var(--hn-color-red-50);
 
-  /* ---- 타이포그래피 : semantic 텍스트 스타일 (설계서 §5-3) ----
-     size / weight / line-height 를 font 단축표기로 묶은 의미 토큰.
-     사용 예: font: var(--text-price);
-     (현재 컴포넌트는 Tailwind 유틸리티로 동일 스펙을 구현하므로 참조용 SSOT) */
-  --text-display:  700 2.25rem/1.25 var(--font-sans);   /* 3xl bold tight        */
-  --text-h1:       700 1.875rem/1.25 var(--font-sans);  /* 2xl bold tight        */
-  --text-h2:       700 1.5rem/1.25 var(--font-sans);    /* xl bold tight         */
-  --text-h3:       600 1.125rem/1.5 var(--font-sans);   /* md semibold normal    */
-  --text-body-lg:  400 1rem/1.75 var(--font-sans);      /* base regular relaxed  */
-  --text-body:     400 0.875rem/1.5 var(--font-sans);   /* sm regular normal     */
-  --text-body-sm:  400 0.8125rem/1.5 var(--font-sans);  /* xs regular normal     */
-  --text-caption:  500 0.75rem/1.5 var(--font-sans);    /* 2xs medium normal     */
-  --text-price:    700 1.125rem/1.25 var(--font-sans);  /* md bold tight (가격)  */
-  --text-button:   600 0.875rem/1.5 var(--font-sans);   /* sm semibold normal    */
-  --text-link:     500 0.875rem/1.5 var(--font-sans);   /* sm medium normal      */
+  /* focus */
+  --hn-focus-ring-width:  var(--hn-border-width-2);
+  --hn-focus-ring-offset: 2px;
+
+  /* typography — font 단축표기. 사용: [font:var(--hn-typo-body)] */
+  --hn-typo-display:    var(--hn-font-weight-bold) var(--hn-font-size-48) / var(--hn-line-height-tight) var(--hn-font-family-base);
+  --hn-typo-heading-1:  var(--hn-font-weight-bold) var(--hn-font-size-40) / var(--hn-line-height-tight) var(--hn-font-family-base);
+  --hn-typo-heading-2:  var(--hn-font-weight-bold) var(--hn-font-size-30) / var(--hn-line-height-tight) var(--hn-font-family-base);
+  --hn-typo-heading-3:  var(--hn-font-weight-bold) var(--hn-font-size-24) / var(--hn-line-height-tight) var(--hn-font-family-base);
+  --hn-typo-title:      var(--hn-font-weight-semibold) var(--hn-font-size-20) / var(--hn-line-height-normal) var(--hn-font-family-base);
+  --hn-typo-body-large: var(--hn-font-weight-regular) var(--hn-font-size-18) / var(--hn-line-height-relaxed) var(--hn-font-family-base);
+  --hn-typo-body:       var(--hn-font-weight-regular) var(--hn-font-size-16) / var(--hn-line-height-normal) var(--hn-font-family-base);
+  --hn-typo-body-small: var(--hn-font-weight-regular) var(--hn-font-size-14) / var(--hn-line-height-normal) var(--hn-font-family-base);
+  --hn-typo-label:      var(--hn-font-weight-semibold) var(--hn-font-size-16) / var(--hn-line-height-normal) var(--hn-font-family-base);
+  --hn-typo-caption:    var(--hn-font-weight-regular) var(--hn-font-size-14) / var(--hn-line-height-normal) var(--hn-font-family-base);
+  --hn-typo-price:      var(--hn-font-weight-bold) var(--hn-font-size-20) / var(--hn-line-height-tight) var(--hn-font-family-base);
+  --hn-letter-spacing-heading: var(--hn-letter-spacing-tight);
+
+  /* spacing */
+  --hn-space-inset-card:    var(--hn-space-6);
+  --hn-space-inset-section: var(--hn-space-16);
+  --hn-space-gutter-page:   var(--hn-space-10);
+  --hn-space-gap-grid:      var(--hn-space-6);
+  --hn-space-gap-stack:     var(--hn-space-4);
+  --hn-space-gap-inline:    var(--hn-space-2);
+
+  /* radius */
+  --hn-radius-small:  var(--hn-radius-2);
+  --hn-radius-medium: var(--hn-radius-4);
+  --hn-radius-large:  var(--hn-radius-5);
+  --hn-radius-pill:   var(--hn-radius-full);
+
+  /* elevation */
+  --hn-elevation-0:       none;
+  --hn-elevation-1:       var(--hn-shadow-1);
+  --hn-elevation-2:       var(--hn-shadow-3);
+  --hn-elevation-brand:   var(--hn-shadow-brand);
+  --hn-elevation-overlay: var(--hn-shadow-overlay);
 }
 
-/* 다크 모드 : 시맨틱 값만 교체 (토큰 이름은 유지) */
-@media (prefers-color-scheme: dark) {
+/* ---- 2-2. 반응형 : small 화면 (1023px 이하) — 크기·간격만 바뀐다 ---- */
+@media (max-width: 1023px) {
   :root {
-    --color-bg-primary: #121212;
-    --color-bg-surface: #171b1f;
-    --color-bg-subtle:  #1f2428;
-    --color-bg-brand:   #ed234b;
+    --hn-typo-display:    var(--hn-font-weight-bold) var(--hn-font-size-36) / var(--hn-line-height-tight) var(--hn-font-family-base);
+    --hn-typo-heading-1:  var(--hn-font-weight-bold) var(--hn-font-size-30) / var(--hn-line-height-tight) var(--hn-font-family-base);
+    --hn-typo-heading-2:  var(--hn-font-weight-bold) var(--hn-font-size-24) / var(--hn-line-height-tight) var(--hn-font-family-base);
+    --hn-typo-heading-3:  var(--hn-font-weight-bold) var(--hn-font-size-20) / var(--hn-line-height-tight) var(--hn-font-family-base);
+    --hn-typo-title:      var(--hn-font-weight-semibold) var(--hn-font-size-18) / var(--hn-line-height-normal) var(--hn-font-family-base);
+    --hn-typo-body-large: var(--hn-font-weight-regular) var(--hn-font-size-16) / var(--hn-line-height-relaxed) var(--hn-font-family-base);
+    --hn-typo-label:      var(--hn-font-weight-semibold) var(--hn-font-size-14) / var(--hn-line-height-normal) var(--hn-font-family-base);
+    --hn-typo-caption:    var(--hn-font-weight-regular) var(--hn-font-size-12) / var(--hn-line-height-normal) var(--hn-font-family-base);
+    --hn-typo-price:      var(--hn-font-weight-bold) var(--hn-font-size-18) / var(--hn-line-height-tight) var(--hn-font-family-base);
 
-    --color-text-primary:   #ededed;
-    --color-text-secondary: #9b9ba0;
-    --color-text-tertiary:  #6e6e73;
-    --color-text-inverse:   #121212;
-    --color-text-brand:     #f26a7e;
-    --color-text-on-brand:  #ffffff;
+    --hn-space-inset-card:    var(--hn-space-4);
+    --hn-space-inset-section: var(--hn-space-10);
+    --hn-space-gutter-page:   var(--hn-space-4);
+    --hn-space-gap-grid:      var(--hn-space-4);
+    --hn-space-gap-stack:     var(--hn-space-3);
+  }
+}
 
-    --color-border-default: #424242;
-    --color-border-strong:  #9b9ba0;
-    --color-border-brand:   #f26a7e;
-    --color-border-focus:   #7da2ff;
+/* ---- 2-3. 선명한 화면(고대비) 모드 — 색·그림자만 바뀐다 ---- */
+:root[data-mode="high-contrast"] {
+  --hn-color-text-basic:    var(--hn-color-gray-0);
+  --hn-color-text-subtle:   var(--hn-color-gray-15);
+  --hn-color-text-disabled: var(--hn-color-gray-40);
+  --hn-color-text-primary:  var(--hn-color-hc-green);
+  --hn-color-text-point:    var(--hn-color-hc-red);
+  --hn-color-text-danger:   var(--hn-color-hc-red);
+  --hn-color-text-inverse:  var(--hn-color-gray-100);
+  --hn-color-text-price:    var(--hn-color-gray-0);
 
-    --color-brand-primary:   #f26a7e;
-    --color-brand-secondary: #63e2c4;
-    --color-accent:          #ff8d52;
+  --hn-color-surface-default:      var(--hn-color-gray-100);
+  --hn-color-surface-subtle:       var(--hn-color-hc-gray-5);
+  --hn-color-surface-brand-subtle: var(--hn-color-hc-gray-5);
+  --hn-color-surface-raised:       var(--hn-color-gray-100);
+  --hn-color-surface-dim:          var(--hn-color-alpha-black-70);
 
-    --color-success: #4cc38a;
-    --color-warning: #ffc46b;
-    --color-danger:  #f4526f;
-    --color-info:    #7da2ff;
+  --hn-color-border-divider:     var(--hn-color-gray-40);
+  --hn-color-border-input:       var(--hn-color-gray-0);
+  --hn-color-border-input-focus: var(--hn-color-hc-green);
+  --hn-color-border-danger:      var(--hn-color-hc-red);
+  --hn-color-border-focus-ring:  var(--hn-color-hc-yellow);
+
+  --hn-color-action-primary:         var(--hn-color-hc-green);
+  --hn-color-action-primary-hover:   var(--hn-color-hc-green-hover);
+  --hn-color-action-primary-pressed: var(--hn-color-hc-green-pressed);
+  --hn-color-action-secondary:       var(--hn-color-gray-100);
+  --hn-color-action-disabled:        var(--hn-color-hc-gray-20);
+  --hn-color-action-on-primary:      var(--hn-color-gray-100);
+
+  --hn-color-status-info:           var(--hn-color-gray-0);
+  --hn-color-status-info-subtle:    var(--hn-color-hc-gray-5);
+  --hn-color-status-success:        var(--hn-color-hc-green);
+  --hn-color-status-success-subtle: var(--hn-color-hc-gray-5);
+  --hn-color-status-warning:        var(--hn-color-hc-yellow);
+  --hn-color-status-warning-subtle: var(--hn-color-hc-gray-5);
+  --hn-color-status-danger:         var(--hn-color-hc-red);
+  --hn-color-status-danger-subtle:  var(--hn-color-hc-gray-5);
+
+  /* 그림자는 검정 배경에서 보이지 않으므로 흰 외곽선으로 대체 */
+  --hn-elevation-1:       0 0 0 var(--hn-border-width-1) var(--hn-color-gray-0);
+  --hn-elevation-2:       0 0 0 var(--hn-border-width-2) var(--hn-color-gray-0);
+  --hn-elevation-brand:   0 0 0 var(--hn-border-width-1) var(--hn-color-gray-0);
+  --hn-elevation-overlay: 0 0 0 var(--hn-border-width-2) var(--hn-color-gray-0);
+}
+
+/* ---- 2-4. 사용자 설정 : 동작 줄이기 ---- */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --hn-duration-fast:   0ms;
+    --hn-duration-normal: 0ms;
+    --hn-duration-slow:   0ms;
   }
 }
 
 /* ============================================================
-   3. COMPONENT TOKENS — 컴포넌트별 파생 토큰 (semantic 참조)
-   컴포넌트 구현 시 사용하기 위한 예약 계약. 미사용 변수는 무해하다.
-   (Header / ProductCard / 버튼 등)
+   3. COMPONENT — 특정 컴포넌트 전용. Semantic 만 참조하고 모드를 모른다.
+   Header·푸터 같은 레이아웃형은 Component 토큰 없이 Semantic 을 직접 쓴다.
    ============================================================ */
 :root {
-  /* 버튼 (Primary) */
-  --btn-primary-bg:        var(--color-brand-primary);
-  --btn-primary-bg-hover:  #d61d42;
-  --btn-primary-bg-active: #b01736;
-  --btn-primary-text:      var(--color-text-on-brand);
-  --btn-primary-focus:     var(--color-border-focus);
+  /* button */
+  --hn-button--primary-background:          var(--hn-color-action-primary);
+  --hn-button--primary-background-hover:    var(--hn-color-action-primary-hover);
+  --hn-button--primary-background-pressed:  var(--hn-color-action-primary-pressed);
+  --hn-button--primary-background-disabled: var(--hn-color-action-disabled);
+  --hn-button--primary-color:               var(--hn-color-action-on-primary);
+  --hn-button--secondary-background:        var(--hn-color-action-secondary);
+  --hn-button--secondary-border-color:      var(--hn-color-action-primary);
+  --hn-button--secondary-color:             var(--hn-color-text-primary);
+  --hn-button--border-radius:  var(--hn-radius-medium);
+  --hn-button--large-height:   3.5rem; /* 56 */
+  --hn-button--medium-height:  3rem;   /* 48 */
+  --hn-button--small-height:   2.5rem; /* 40 — 최소 터치 영역 */
+  --hn-button--large-padding-x:  var(--hn-space-6);
+  --hn-button--medium-padding-x: var(--hn-space-5);
+  --hn-button--small-padding-x:  var(--hn-space-4);
+  --hn-button--typo:       var(--hn-typo-label);
+  --hn-button--transition: var(--hn-duration-normal) var(--hn-easing-standard);
 
-  /* 상품 카드 */
-  --card-bg:        var(--color-bg-primary);
-  --card-border:    var(--color-border-default);
-  --card-shadow:    var(--shadow-md);
-  --card-name:      var(--color-text-primary);
-  --card-price:     var(--color-text-primary);
-  --card-image-bg:  var(--color-bg-surface);
+  /* card (ProductCard) */
+  --hn-card--background:          var(--hn-color-surface-raised);
+  --hn-card--border-color:        var(--hn-color-border-divider);
+  --hn-card--border-radius:       var(--hn-radius-medium);
+  --hn-card--padding-x:           var(--hn-space-inset-card);
+  --hn-card--padding-y:           var(--hn-space-inset-card);
+  --hn-card--shadow:              var(--hn-elevation-0);
+  --hn-card--shadow-hover:        var(--hn-elevation-2);
+  --hn-card--image-background:    var(--hn-color-surface-subtle);
+  --hn-card--image-border-radius: var(--hn-radius-medium);
+  --hn-card--title-typo:          var(--hn-typo-title);
+  --hn-card--title-color:         var(--hn-color-text-basic);
+  --hn-card--price-typo:          var(--hn-typo-price);
+  --hn-card--price-color:         var(--hn-color-text-price);
+  --hn-card--transition:          var(--hn-duration-slow) var(--hn-easing-standard);
 
-  /* 헤더 */
-  --header-bg:         var(--color-bg-primary);
-  --header-brand-text: var(--color-text-primary);
+  /* input */
+  --hn-input--background:         var(--hn-color-surface-default);
+  --hn-input--border-color:       var(--hn-color-border-input);
+  --hn-input--border-color-focus: var(--hn-color-border-input-focus);
+  --hn-input--border-color-danger: var(--hn-color-border-danger);
+  --hn-input--border-radius:      var(--hn-radius-medium);
+  --hn-input--height:             3rem; /* 48 */
+  --hn-input--padding-x:          var(--hn-space-4);
+  --hn-input--color:              var(--hn-color-text-basic);
+  --hn-input--placeholder-color:  var(--hn-color-text-disabled);
+
+  /* badge */
+  --hn-badge--point-background:   var(--hn-color-text-point);
+  --hn-badge--point-color:        var(--hn-color-text-inverse);
+  --hn-badge--neutral-background: var(--hn-color-surface-subtle);
+  --hn-badge--neutral-color:      var(--hn-color-text-subtle);
+  --hn-badge--border-radius:      var(--hn-radius-small);
+  --hn-badge--padding-x:          var(--hn-space-2);
+  --hn-badge--padding-y:          var(--hn-space-1);
+}
+
+/* ============================================================
+   4. TAILWIND 브리지 — Tailwind 유틸리티 이름을 hn 토큰에 연결한다.
+   기본 색 팔레트(bg-red-500 등)는 꺼서 토큰 우회를 막는다.
+   ============================================================ */
+@theme inline {
+  --color-*: initial;
+
+  --font-sans: var(--hn-font-family-base);
+
+  --radius-xs: var(--hn-radius-small);
+  --radius-sm: var(--hn-radius-medium); /* 기존 화면에서 버튼·입력에 쓰임 */
+  --radius-md: var(--hn-radius-medium); /* 카드 */
+  --radius-lg: var(--hn-radius-large);
+
+  --shadow-xs: var(--hn-elevation-1);
+  --shadow-md: var(--hn-elevation-brand);
+  --shadow-lg: var(--hn-elevation-2);
+
+  --text-2xs:  var(--hn-font-size-12);
+  --text-sm:   var(--hn-font-size-14);
+  --text-base: var(--hn-font-size-16);
+  --text-md:   var(--hn-font-size-18);
+  --text-lg:   var(--hn-font-size-20);
+  --text-xl:   var(--hn-font-size-24);
+  --text-2xl:  var(--hn-font-size-30);
+  --text-3xl:  var(--hn-font-size-36);
+  --text-4xl:  var(--hn-font-size-48);
+}
+
+/* ============================================================
+   5. 호환 별칭 (deprecated) — 이전 토큰 이름을 새 Semantic 에 연결한다.
+   기존 화면을 수정하지 않고 새 디자인을 적용하기 위한 임시 계층이다.
+   새 코드에서 쓰지 말 것. 화면을 --hn-* 로 옮긴 뒤 이 블록을 삭제한다.
+   ============================================================ */
+:root {
+  --color-bg-primary: var(--hn-color-surface-default);
+  --color-bg-surface: var(--hn-color-surface-subtle);
+  --color-bg-subtle:  var(--hn-color-surface-brand-subtle);
+  --color-bg-brand:   var(--hn-color-action-primary);
+
+  --color-text-primary:   var(--hn-color-text-basic);
+  --color-text-secondary: var(--hn-color-text-subtle);
+  --color-text-tertiary:  var(--hn-color-text-disabled);
+  --color-text-inverse:   var(--hn-color-text-inverse);
+  --color-text-brand:     var(--hn-color-text-primary);
+  --color-text-on-brand:  var(--hn-color-action-on-primary);
+
+  --color-border-default: var(--hn-color-border-divider);
+  --color-border-strong:  var(--hn-color-border-input);
+  --color-border-brand:   var(--hn-color-border-input-focus);
+  --color-border-focus:   var(--hn-color-border-focus-ring);
+
+  --color-brand-primary:   var(--hn-color-text-primary);
+  --color-brand-secondary: var(--hn-color-brand-point);
+  --color-accent:          var(--hn-color-text-point);
+
+  --color-success: var(--hn-color-status-success);
+  --color-warning: var(--hn-color-status-warning);
+  --color-danger:  var(--hn-color-status-danger);
+  --color-info:    var(--hn-color-status-info);
+
+  --ring-width:  var(--hn-focus-ring-width);
+  --ring-offset: var(--hn-focus-ring-offset);
+
+  --btn-primary-bg:        var(--hn-button--primary-background);
+  --btn-primary-bg-hover:  var(--hn-button--primary-background-hover);
+  --btn-primary-bg-active: var(--hn-button--primary-background-pressed);
+  --btn-primary-text:      var(--hn-button--primary-color);
+  --btn-primary-focus:     var(--hn-color-border-focus-ring);
+
+  --card-bg:       var(--hn-card--background);
+  --card-border:   var(--hn-card--border-color);
+  --card-shadow:   var(--hn-elevation-brand);
+  --card-name:     var(--hn-card--title-color);
+  --card-price:    var(--hn-card--price-color);
+  --card-image-bg: var(--hn-card--image-background);
+
+  --header-bg:         var(--hn-color-surface-default);
+  --header-brand-text: var(--hn-color-text-primary);
 }

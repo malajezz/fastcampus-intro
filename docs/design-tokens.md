@@ -1,421 +1,494 @@
-# 디자인 토큰 시스템 설계서 — 패캠 스토어
+# 디자인 토큰 시스템 설계서
 
-> **범위**: 코드 구현 없이, 프론트엔드 전역에서 균일하게 사용할 **디자인 토큰 시스템만** 설계한다.
-> **참고**: KRDS(디지털 정부 서비스 디자인 시스템)의 3단계 토큰 구조 사례(`style_07 설계 기준`), 패스트캠퍼스 공식 사이트의 실제 적용 팔레트.
-> **문서 상태**: `v1.0` (설계 초안)
-
----
-
-## 1. 목적
-
-패캠 스토어의 UI 는 현재 스캐폴드(`tailwind.config`, `globals.css`) 수준에 머물러 있다. 기능 구현 전에 **디자인 토큰**을 먼저 확립하면 다음이 가능해진다.
-
-- 모든 페이지·컴포넌트가 **하나의 진실 공급원(SSOT)** 을 바라본다.
-- 디자이너(Figma 토큰) → 개발자(CSS 변수) 간 **네이밍과 값이 1:1** 로 대응한다.
-- 브랜드 색·폰트·간격을 바꿔야 할 때 **한 곳만 수정**하면 전역에 반영된다.
-- 테마(라이트/다크), 반응형(모바일/데스크톱) 대응의 기반이 된다.
-
-본 설계는 **KRDS 의 3단계 토큰 계층**(Primitive → Semantic → Component)을 골격으로 삼고, **패스트캠퍼스의 실제 브랜드 팔레트**를 값으로 채운다.
+> **구현**: `src/app/tokens.css` (이 문서의 토큰이 1:1로 등록되어 있다. 구현 방식은 §8, 이전 토큰과의 호환은 §12)
+> **구조 기준**: [KRDS 디자인 토큰](https://www.krds.go.kr/html/site/style/style_07.html) (3계층 · 명명 규칙 · 모드)
+> **값 기준**: [하나금융그룹](https://www.hanafn.com/main/index.do) 운영 CSS(`common/main/contents.min.css`, 2026-10-10 수집)에서 빈도 높은 값을 추출
+> **표기**: `(추출)` = 하나금융 CSS에 실제로 있는 값, `(파생)` = 스케일을 채우거나 접근성 기준을 맞추려고 새로 정한 값
 
 ---
 
-## 2. 토큰 아키텍처 (KRDS 3단계 모델)
+## 1. 설계 원칙
 
-KRDS는 토큰을 세 레벨로 나눈다. 이 레벨을 그대로 채택한다.
+| # | 원칙 | 내용 |
+|---|---|---|
+| 1 | **3계층 참조** | Primitive → Semantic → Component. 위 계층만 아래 계층을 참조한다. 컴포넌트에서 Primitive나 hex를 직접 쓰지 않는다. |
+| 2 | **브랜드 색 ≠ 텍스트 색** | 하나 그린 `#009178`은 흰 배경 대비 **3.95:1**이라 본문 텍스트(4.5:1)와 흰 글자 버튼 배경에 쓸 수 없다. 브랜드 원색은 장식·대형 요소에, 텍스트·버튼은 한 단계 짙은 `#007a65`(5.29:1)에 쓴다. |
+| 3 | **모드는 Semantic에서 전환** | 기본 / 선명한 화면(고대비) / 반응형(large·small)은 Semantic 값만 바꾼다. Component 토큰은 모드를 모른다. |
+| 4 | **단일 출처** | 토큰 정의 파일 하나에서 CSS 변수와 Tailwind 테마를 모두 생성한다. 디자인 툴(Figma Variables)도 같은 이름을 쓴다. |
+| 5 | **기준 단위 4px** | 간격·크기는 4의 배수. 하나금융은 `html{font-size:10px}`(1rem=10px) 방식이지만 **이 시스템은 브라우저 기본 16px를 유지하고 rem으로 출력**한다(사용자 글꼴 크기 설정 존중, KRDS 접근성 원칙). |
 
-| 레벨 | 역할 | 사용 규칙 | 예시 |
-|------|------|-----------|------|
-| **Primitive (기본값)** | 원자값 정의. 색상 팔레트, 폰트 사이즈, 간격 그리드. | **절대 직접 사용하지 않는다.** | `--fc-red-500: #ED234B` |
-| **Semantic (의미 토큰)** | 맥락적 의미를 부여하고 primitive 를 참조. | 스타일링 코드에서 **주로 사용**한다. | `--color-text-primary: var(--fc-neutral-900)` |
-| **Component (컴포넌트 토큰)** | 특정 UI 컴포넌트에 적용. semantic 을 참조. | 컴포넌트 구현 파일에서 사용. | `--btn-primary-bg: var(--color-brand-primary)` |
+---
 
-**토큰 흐름:**
+## 2. 계층 구조
+
 ```
-디자인 툴(Figma)
-   │  JSON 추출
-   ▼
-Primitive ──▶ Semantic ──▶ Component ──▶ CSS 변수 ──▶ HTML/컴포넌트
+Primitive (원시값, 직접 사용 금지)
+  color.green.60 = #007a65
+        │ 참조
+Semantic (역할·상태, 모드별 값 보유)
+  color.action.primary = {color.green.60}
+        │ 참조
+Component (특정 UI 전용, 코드에서만 정의)
+  button--primary-background = {color.action.primary}
 ```
 
-> **왜 3단계인가**: Primitive 를 직접 쓰면 "색이 어디서 왔는지" 의미가 사라진다. Semantic 이 중간에서 의미를 붙여주므로, "주문 버튼"과 "링크"가 같은 색이라도 각자 다른 의미 토큰을 쓸 수 있고, 나중에 브랜드 색이 바뀌어도 `Primitive`만 수정하면 된다. Component 는 컴포넌트별로 파생 세부값(예: hover 배경)을 담는다.
+| 계층 | 누가 정의 | 어디서 사용 | 모드 영향 |
+|---|---|---|---|
+| Primitive | 디자인 시스템 담당 | Semantic 토큰 정의에서만 | 없음 |
+| Semantic | 디자인 툴 + 코드 | 페이지, 레이아웃 컴포넌트, Component 토큰 | **있음** (색·고대비·반응형) |
+| Component | 코드 | 해당 컴포넌트 내부 | 없음 (Semantic이 대신 바뀜) |
+
+**KRDS 예외 규칙 그대로 적용**: 레이아웃형 컴포넌트(`Header`, 푸터)와 외부 라이브러리 컴포넌트(캐러셀 등)는 Component 토큰 없이 Semantic 토큰을 직접 쓴다.
 
 ---
 
-## 3. 모드(Mode)와 반응형 전략
+## 3. 명명 규칙
 
-KRDS는 **기본(밝은)/선명한(고대비)** 모드와 **large/small** 반응형을 지원한다. 패캠 스토어는 규모가 작으므로 다음으로 축소한다.
+### 3.1 공통
 
-| 구분 | 채택 여부 | 적용 방법 |
-|------|-----------|-----------|
-| 밝음/어두움 테마 | ✅ 채택 (라이트 기본, 다크 대비) | `:root`(라이트) / `@media (prefers-color-scheme: dark)`(다크) |
-| 고대비 모드 | 🔶 후순위 (접근성 단계에서) | `forced-colors` 대응 |
-| 반응형 | ✅ 채택 | Tailwind 브레이크포인트(`sm/md/lg`)만 사용, 토큰은 고정값 |
+- 네임스페이스: **`hn`** (Hana 기반 스토어 시스템. 프로젝트 확정 시 변경 가능)
+- 소문자 kebab-case, 큰 개념 → 작은 개념 순
+- 숫자 스케일은 KRDS 방식 **0~100(밝음→어두움)**, 5 단위 세분 허용(`5`, `95`)
+- 상태 접미사: `-hover` `-pressed` `-focus` `-disabled` `-selected`
+- 강도 접미사: `-subtle` < (없음) < `-strong` < `-bold`
 
-> **규칙**: 토큰 값 자체는 고정(px/rem)이다. 반응형은 **토큰이 아니라 Tailwind 브레이크포인트**로 처리한다. 즉 "모바일에서 패딩이 다르다"를 토큰으로 만들지 않는다.
+### 3.2 계층별 패턴
+
+| 계층 | 패턴 | 예 |
+|---|---|---|
+| Primitive | `{namespace}-{category}-{palette/scale}-{step}` | `--hn-color-green-60`, `--hn-space-4`, `--hn-radius-3` |
+| Semantic | `{namespace}-{category}-{property}-{variant}-{state}` | `--hn-color-text-primary`, `--hn-color-border-input-focus`, `--hn-space-inset-card` |
+| Component | `{namespace}-{component}--{variant}-{property}-{state}` | `--hn-button--primary-background-hover`, `--hn-card--padding-x` |
+
+- Component 토큰은 KRDS처럼 **컴포넌트명 뒤 `--`** 로 속성과 구분한다.
+- 속성명은 가능한 한 CSS 속성명을 따른다(`background`, `padding`, `border-radius`).
+- 상하가 같으면 `-y`, 좌우가 같으면 `-x`.
 
 ---
 
-## 4. 색상 토큰 (Color)
+## 4. Primitive 토큰
 
-### 4-1. Primitive — 브랜드 팔레트
+### 4.1 Color
 
-**패스트캠퍼스 실제 적용값을 기준**으로 추출한 팔레트. 1차 브랜드 색은 선명한 레드/핑크 `#ED234B`, 2차는 민트/틸 `#50E3C2`, 액센트는 오렌지 `#FF7450` 이다.
+**green — 브랜드 주색 (하나 그린)**
 
-**브랜드 레드 (Primary)**
-| 토큰 | 값 | 용도 힌트 |
-|------|-----|-----------|
-| `--fc-red-50`  | `#FEF2F4` | 가장 연한 배경, hover 피드백 |
-| `--fc-red-100` | `#FDE3E8` | 경고 틴트 배경 |
-| `--fc-red-200` | `#FBC4CF` | 비활성 브랜드 요소 |
-| `--fc-red-300` | `#F79DA9` | 경계/테두리 |
-| `--fc-red-400` | `#F26A7E` | hover 강조 |
-| `--fc-red-500` | `#ED234B` | **1차 브랜드 메인** (CTA, 강조) |
-| `--fc-red-600` | `#D61D42` | hover / active 상태 |
-| `--fc-red-700` | `#B01736` | pressed, 접근성용 어두운 강조 |
-| `--fc-red-800` | `#8A122B` | 텍스트 위 강조 |
-| `--fc-red-900` | `#640D20` | 고대비 강조 |
+| 토큰 | 값 | 출처 | 흰 배경 대비 | 비고 |
+|---|---|---|---|---|
+| `green-5` | `#f5fbfa` | 추출 | — | 아주 옅은 섹션 배경 |
+| `green-10` | `#e5f4f1` | 파생 | — | 선택 배경 |
+| `green-20` | `#bfe5dd` | 파생 | — | |
+| `green-30` | `#80cbbc` | 파생 | — | |
+| `green-40` | `#16a087` | 추출 | 3.27 | 장식·일러스트 |
+| `green-50` | `#009178` | 추출 | 3.95 | **브랜드 기준색** — 로고, 대형 그래픽, 18.66px bold 이상 텍스트만 |
+| `green-60` | `#007a65` | 파생 | 5.29 | **텍스트·버튼 기준** |
+| `green-70` | `#006b59` | 파생 | 6.47 | hover |
+| `green-80` | `#004e42` | 추출 | 9.68 | pressed, 진한 헤딩 |
+| `green-90` | `#003129` | 파생 | — | |
 
-**브랜드 틸/민트 (Secondary)**
+**red — 브랜드 보조색 (하나 레드)**
+
+| 토큰 | 값 | 출처 | 흰 배경 대비 | 비고 |
+|---|---|---|---|---|
+| `red-5` | `#fdeef2` | 파생 | — | |
+| `red-10` | `#fbd5df` | 파생 | — | |
+| `red-50` | `#ed1651` | 추출 | 4.34 | 포인트 장식, 배지 배경(대형 텍스트) |
+| `red-60` | `#d1003f` | 파생 | 5.55 | 텍스트·오류 |
+| `red-70` | `#a80033` | 파생 | — | hover/pressed |
+
+**gray — 중립색**
+
+| 토큰 | 값 | 출처 | 흰 배경 대비 | 용도 한계 |
+|---|---|---|---|---|
+| `gray-0` | `#ffffff` | 추출 | — | |
+| `gray-5` | `#f8f8f8` | 추출 | — | |
+| `gray-10` | `#f2f2f2` | 추출 | — | |
+| `gray-15` | `#eeeeee` | 추출 | — | |
+| `gray-20` | `#dddddd` | 추출 | 1.36 | 구분선만 (비텍스트 3:1 미달) |
+| `gray-30` | `#cccccc` | 추출 | — | |
+| `gray-40` | `#aaaaaa` | 추출 | — | |
+| `gray-50` | `#888888` | 추출 | 3.54 | 입력 테두리·비활성 (텍스트 불가) |
+| `gray-60` | `#767676` | 추출 | 4.54 | 텍스트 최저선 (캡션·플레이스홀더) |
+| `gray-70` | `#666666` | 추출 | 5.74 | 보조 텍스트 |
+| `gray-80` | `#444444` | 추출 | — | |
+| `gray-90` | `#222222` | 추출 | 15.91 | 기본 텍스트 |
+| `gray-100` | `#000000` | 추출 | 21 | 고대비 모드 |
+
+**system — 상태색** (하나금융 CSS의 보조 색상에서 추출 후 텍스트용으로 진하게 파생)
+
+| 토큰 | 값 | 출처 | 대비 |
+|---|---|---|---|
+| `blue-50` / `blue-60` | `#1092d4` / `#0b6fa3` | 추출 / 파생 | 3.45 / 5.50 |
+| `orange-50` / `orange-60` | `#cc7800` / `#9a5a00` | 추출 / 파생 | 3.36 / 5.47 |
+| `lime-50` / `lime-60` | `#429500` / `#2f6b00` | 추출 / 파생 | 3.80 / 6.51 |
+| `alpha-black-30` | `rgba(0,0,0,.3)` | 추출 | dim·그림자 |
+| `alpha-teal-35` | `rgba(177,201,201,.35)` | 추출 | 브랜드 그림자 |
+
+### 4.2 Typography
+
+| 토큰 | 값 | 근거 |
+|---|---|---|
+| `font-family-base` | `"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif` | 추출 (하나금융 본문 서체) |
+| `font-family-brand` | `hana` → 폴백 `font-family-base` | 추출 (전용 서체, **라이선스 확인 필요** — §10) |
+| `font-weight-regular` | 400 | 추출 |
+| `font-weight-semibold` | 600 | 추출 |
+| `font-weight-bold` | 700 | 추출 (최빈) |
+
+**font-size 스케일** (하나금융 빈도 상위 값 기준, 단위 px → rem 출력)
+
+| 토큰 | px | rem | 하나금융 사용 빈도 |
+|---|---|---|---|
+| `font-size-12` | 12 | 0.75 | 파생 (최소 크기) |
+| `font-size-14` | 14 | 0.875 | 높음 |
+| `font-size-16` | 16 | 1 | **최빈** |
+| `font-size-18` | 18 | 1.125 | 높음 |
+| `font-size-20` | 20 | 1.25 | 높음 |
+| `font-size-24` | 24 | 1.5 | 높음 |
+| `font-size-30` | 30 | 1.875 | 중간 |
+| `font-size-36` | 36 | 2.25 | 중간 |
+| `font-size-40` | 40 | 2.5 | 중간 |
+| `font-size-48` | 48 | 3 | 파생 (디스플레이) |
+
 | 토큰 | 값 |
-|------|-----|
-| `--fc-teal-50`  | `#ECFDF9` |
-| `--fc-teal-100` | `#D3F9EF` |
-| `--fc-teal-200` | `#A9F2E0` |
-| `--fc-teal-300` | `#7BEACC` |
-| `--fc-teal-400` | `#63E2C4` |
-| `--fc-teal-500` | `#50E3C2` | **2차 브랜드** (보조 강조, 배지) |
-| `--fc-teal-600` | `#2BB69A` |
-| `--fc-teal-700` | `#1F8F7B` |
-| `--fc-teal-800` | `#17695B` |
-| `--fc-teal-900` | `#0F463D` |
+|---|---|
+| `line-height-tight` | 1.3 |
+| `line-height-normal` | 1.5 (추출 최빈) |
+| `line-height-relaxed` | 1.6 (추출) |
+| `letter-spacing-tight` | -0.02em (한글 헤딩용, 파생) |
+| `letter-spacing-normal` | 0 |
 
-**액센트 오렌지 (Accent)**
-| 토큰 | 값 |
-|------|-----|
-| `--fc-orange-50`  | `#FFF4EC` |
-| `--fc-orange-100` | `#FFE4D1` |
-| `--fc-orange-200` | `#FFC9A3` |
-| `--fc-orange-300` | `#FFAB75` |
-| `--fc-orange-400` | `#FF8D52` |
-| `--fc-orange-500` | `#FF7450` | **액센트** (할인, 이벤트, 프로모션) |
-| `--fc-orange-600` | `#E85A36` |
-| `--fc-orange-700` | `#C0452A` |
-| `--fc-orange-800` | `#993420` |
-| `--fc-orange-900` | `#6E2417` |
+### 4.3 Spacing (4px 기준)
 
-**중립 그레이 (Neutral)** — 패스트캠퍼스 적용 그레이를 정리
+| 토큰 | px | 하나금융 근거 |
+|---|---|---|
+| `space-0` | 0 | |
+| `space-1` | 4 | |
+| `space-2` | 8 | `padding:8px 16px` |
+| `space-3` | 12 | |
+| `space-4` | 16 | `padding:0 16px`, `1.6rem` |
+| `space-5` | 20 | `padding:0 2rem` |
+| `space-6` | 24 | `2.4rem` (카드 패딩) |
+| `space-8` | 32 | `3.2rem` |
+| `space-10` | 40 | `padding:40px` |
+| `space-12` | 48 | `4.8rem` |
+| `space-16` | 64 | 파생 (섹션 간격) |
+| `space-20` | 80 | 파생 |
+
+### 4.4 Radius
+
+| 토큰 | 값 | 근거 |
+|---|---|---|
+| `radius-0` | 0 | |
+| `radius-1` | 4px | 파생 |
+| `radius-2` | 6px | 추출 (`.6rem`) |
+| `radius-3` | 8px | 추출 (`.8rem`) |
+| `radius-4` | 10px | **추출 최빈** (`10px`, `1rem`) |
+| `radius-5` | 20px | 추출 |
+| `radius-full` | 9999px | 추출 (`50%` 원형·필) |
+
+### 4.5 Shadow
+
+| 토큰 | 값 | 근거 |
+|---|---|---|
+| `shadow-1` | `0 2px 4px 0 rgba(0,0,0,.18)` | 추출 |
+| `shadow-2` | `0 3px 6px 0 rgba(0,0,0,.2)` | 추출 |
+| `shadow-3` | `0 7px 20px 0 hsla(0,0%,78%,.6)` | 추출 (카드 hover) |
+| `shadow-brand` | `-3px 4px 20px 0 rgba(177,201,201,.35)` | 추출 (하나 특유의 청록 그림자) |
+| `shadow-overlay` | `0 0 12px 0 rgba(0,0,0,.3)` | 추출 (레이어·팝업) |
+
+### 4.6 Motion · Layout · 기타
+
+| 토큰 | 값 | 근거 |
+|---|---|---|
+| `duration-fast` | 150ms | 파생 |
+| `duration-normal` | 300ms | 추출 (`.3s` 최빈) |
+| `duration-slow` | 400ms | 추출 (`.4s`) |
+| `easing-standard` | `ease` | 추출 |
+| `easing-decelerate` | `cubic-bezier(0,0,.38,.9)` | 추출 (아코디언) |
+| `breakpoint-sm` | 640px | 추출 |
+| `breakpoint-md` | 1024px | 추출 (최빈) |
+| `breakpoint-lg` | 1280px | 추출 (컨테이너) |
+| `container-max` | 1280px | 추출 |
+| `z-index-header` / `-dropdown` / `-modal` / `-toast` | 100 / 200 / 300 / 400 | 파생 |
+| `border-width-1` / `-2` | 1px / 2px | |
+
+---
+
+## 5. Semantic 토큰
+
+### 5.1 Color
+
+**text**
+
+| 토큰 | 기본 모드 | 선명한 화면 | 용도 |
+|---|---|---|---|
+| `color-text-basic` | `gray-90` | `gray-0` | 본문 |
+| `color-text-subtle` | `gray-70` | `gray-15` | 보조 설명 |
+| `color-text-disabled` | `gray-60` | `gray-40` | 비활성·플레이스홀더 |
+| `color-text-primary` | `green-60` | `#4fe0c6` (파생, 12.81:1) | 링크·강조 |
+| `color-text-point` | `red-60` | `#ff6b8e` (파생, 7.75:1) | 할인·포인트 강조 |
+| `color-text-danger` | `red-60` | `#ff6b8e` | 오류 메시지 |
+| `color-text-inverse` | `gray-0` | `gray-100` | 진한 배경 위 |
+| `color-text-price` | `gray-90` | `gray-0` | 가격 숫자 (프로젝트 특화) |
+
+**surface (배경)**
+
+| 토큰 | 기본 | 선명한 화면 |
+|---|---|---|
+| `color-surface-default` | `gray-0` | `gray-100` |
+| `color-surface-subtle` | `gray-5` | `#111111` |
+| `color-surface-brand-subtle` | `green-5` | `#111111` |
+| `color-surface-raised` | `gray-0` (+`shadow-3`) | `gray-100` (+테두리 `gray-0`) |
+| `color-surface-dim` | `alpha-black-30` | `rgba(0,0,0,.7)` |
+
+**border**
+
+| 토큰 | 기본 | 선명한 화면 | 비고 |
+|---|---|---|---|
+| `color-border-divider` | `gray-20` | `gray-40` | 장식용 구분선 |
+| `color-border-input` | `gray-50` | `gray-0` | 3:1 비텍스트 대비 충족 |
+| `color-border-input-focus` | `green-60` | `#4fe0c6` | |
+| `color-border-danger` | `red-60` | `#ff6b8e` | |
+| `color-border-focus-ring` | `green-60` | `#ffd400` (파생) | 키보드 포커스 링 |
+
+**action (인터랙티브 배경)**
+
+| 토큰 | 기본 | 선명한 화면 |
+|---|---|---|
+| `color-action-primary` | `green-60` | `#4fe0c6` |
+| `color-action-primary-hover` | `green-70` | `#7ce9d5` |
+| `color-action-primary-pressed` | `green-80` | `#a8f0e3` |
+| `color-action-secondary` | `gray-0` (+테두리 `green-60`) | `gray-100` (+테두리 `gray-0`) |
+| `color-action-disabled` | `gray-15` | `#333333` |
+| `color-action-on-primary` | `gray-0` | `gray-100` |
+
+**status**
+
+| 토큰 | 기본(텍스트/아이콘) | 기본(배경) |
+|---|---|---|
+| `color-status-info` / `-subtle` | `blue-60` | `#eaf5fb` (파생) |
+| `color-status-success` / `-subtle` | `lime-60` | `#eef6e6` (파생) |
+| `color-status-warning` / `-subtle` | `orange-60` | `#fbf3e6` (파생) |
+| `color-status-danger` / `-subtle` | `red-60` | `red-5` |
+
+**brand (장식 전용)**
+
+| 토큰 | 값 | 규칙 |
+|---|---|---|
+| `color-brand-primary` | `green-50` | 로고·일러스트·대형 그래픽만. 텍스트·버튼 배경 금지 |
+| `color-brand-point` | `red-50` | 동일 |
+
+### 5.2 Typography (역할 토큰 = 크기·굵기·행간 묶음)
+
+반응형 모드에서 크기만 바뀐다. 굵기·행간은 고정.
+
+| 토큰 | large (≥1024px) | small (<1024px) | weight | line-height |
+|---|---|---|---|---|
+| `typo-display` | 48 | 36 | bold | tight |
+| `typo-heading-1` | 40 | 30 | bold | tight |
+| `typo-heading-2` | 30 | 24 | bold | tight |
+| `typo-heading-3` | 24 | 20 | bold | tight |
+| `typo-title` | 20 | 18 | semibold | normal |
+| `typo-body-large` | 18 | 16 | regular | relaxed |
+| `typo-body` | 16 | 16 | regular | normal |
+| `typo-body-small` | 14 | 14 | regular | normal |
+| `typo-label` | 16 | 14 | semibold | normal |
+| `typo-caption` | 14 | 12 | regular | normal |
+| `typo-price` | 20 | 18 | bold | tight (프로젝트 특화) |
+
+### 5.3 Spacing · Radius · Elevation
+
+| 토큰 | large | small | 용도 |
+|---|---|---|---|
+| `space-inset-card` | `space-6` (24) | `space-4` (16) | 카드 내부 패딩 |
+| `space-inset-section` | `space-16` (64) | `space-10` (40) | 섹션 상하 |
+| `space-gutter-page` | `space-10` (40) | `space-4` (16) | 페이지 좌우 여백 |
+| `space-gap-grid` | `space-6` (24) | `space-4` (16) | 상품 그리드 간격 |
+| `space-gap-stack` | `space-4` | `space-3` | 세로 나열 |
+| `space-gap-inline` | `space-2` | `space-2` | 아이콘-텍스트 |
+
 | 토큰 | 값 | 용도 |
-|------|-----|------|
-| `--fc-neutral-0`   | `#FFFFFF` | 배경(흰색) |
-| `--fc-neutral-50`  | `#F9F9F9` | 페이지 대체 배경 |
-| `--fc-neutral-100` | `#F2F2F2` | 표면(surface) 배경 |
-| `--fc-neutral-200` | `#E6E8EB` | 표면 강조 |
-| `--fc-neutral-300` | `#D3D3D3` | 경계선(light) |
-| `--fc-neutral-400` | `#9B9BA0` | 테두리(기본), 비활성 텍스트 |
-| `--fc-neutral-500` | `#6E6E73` | 보조 텍스트 |
-| `--fc-neutral-600` | `#424242` | 본문 텍스트(약) |
-| `--fc-neutral-700` | `#282828` | 본문 텍스트 |
-| `--fc-neutral-800` | `#171B1F` | 제목 텍스트 |
-| `--fc-neutral-900` | `#121212` | 최고 대비 텍스트 |
+|---|---|---|
+| `radius-small` | `radius-2` (6) | 배지·태그 |
+| `radius-medium` | `radius-4` (10) | **버튼·입력·카드** (하나 기본 형태) |
+| `radius-large` | `radius-5` (20) | 모달·바텀시트 |
+| `radius-pill` | `radius-full` | 칩·원형 아이콘 |
+| `elevation-0` | none | 평면 |
+| `elevation-1` | `shadow-1` | 고정 헤더 |
+| `elevation-2` | `shadow-3` | 카드 hover |
+| `elevation-brand` | `shadow-brand` | 브랜드 강조 카드 |
+| `elevation-overlay` | `shadow-overlay` | 드롭다운·모달 |
 
-**상태 색상 (기능)**
-| 토큰 | 값 |
-|------|-----|
-| `--fc-success-500` | `#1F9D55` |
-| `--fc-warning-500` | `#F5A623` |
-| `--fc-danger-500`  | `#E11D48` |
-| `--fc-info-500`    | `#174FE4` |
+선명한 화면 모드에서 `elevation-*`은 그림자 대신 `border-width-2` + `gray-0` 테두리로 바뀐다(그림자는 어두운 배경에서 구분되지 않음).
 
 ---
 
-### 4-2. Semantic — 의미 토큰
+## 6. Component 토큰 (현재 프로젝트 기준 예시)
 
-> **사용 규칙**: 컴포넌트 스타일링은 **이 계층을 주로** 쓴다. primitive 를 직접 참조하지 않는다.
+PRD 범위인 `ProductCard`, `Header`, 그리고 앞으로 필요할 공통 요소만 정의한다. `Header`는 레이아웃형이므로 Component 토큰 없이 Semantic 직접 사용.
 
-| 의미 토큰 | 값(참조) | 라이트 | 다크 |
-|-----------|----------|--------|------|
-| `--color-bg-primary`    | neutral-0  | `#FFFFFF` | `#121212` |
-| `--color-bg-surface`    | neutral-100 | `#F2F2F2` | `#171B1F` |
-| `--color-bg-subtle`     | neutral-50  | `#F9F9F9` | `#1F2428` |
-| `--color-bg-brand`      | red-500     | `#ED234B` | `#ED234B` |
-| `--color-text-primary`  | neutral-900 | `#121212` | `#EDEDED` |
-| `--color-text-secondary`| neutral-500 | `#6E6E73` | `#9B9BA0` |
-| `--color-text-tertiary` | neutral-400 | `#9B9BA0` | `#6E6E73` |
-| `--color-text-inverse`  | neutral-0    | `#FFFFFF` | `#121212` |
-| `--color-text-brand`    | red-500      | `#ED234B` | `#F26A7E` |
-| `--color-text-on-brand` | neutral-0    | `#FFFFFF` | `#FFFFFF` |
-| `--color-border-default`| neutral-300  | `#D3D3D3` | `#424242` |
-| `--color-border-strong` | neutral-400  | `#9B9BA0` | `#9B9BA0` |
-| `--color-border-brand`  | red-500      | `#ED234B` | `#F26A7E` |
-| `--color-border-focus`  | info-500     | `#174FE4` | `#7DA2FF` |
-| `--color-brand-primary` | red-500      | `#ED234B` | `#F26A7E` |
-| `--color-brand-secondary` | teal-500  | `#50E3C2` | `#63E2C4` |
-| `--color-accent`        | orange-500   | `#FF7450` | `#FF8D52` |
-| `--color-success`       | success-500  | `#1F9D55` | `#4CC38A` |
-| `--color-warning`       | warning-500  | `#F5A623` | `#FFC46B` |
-| `--color-danger`        | danger-500   | `#E11D48` | `#F4526F` |
-| `--color-info`          | info-500     | `#174FE4` | `#7DA2FF` |
+**button**
 
-> **다크 모드 규칙**: 색상 값을 바꾸되, **시맨틱 토큰 이름은 바꾸지 않는다.** 컴포넌트는 `--color-bg-primary` 를 그대로 쓰면 되고, 다크 테마에서 값만 바뀐다.
+| 토큰 | 참조 |
+|---|---|
+| `button--primary-background` / `-hover` / `-pressed` / `-disabled` | `color-action-primary` / `-hover` / `-pressed` / `color-action-disabled` |
+| `button--primary-color` | `color-action-on-primary` |
+| `button--secondary-background` | `color-action-secondary` |
+| `button--secondary-border-color` | `color-action-primary` |
+| `button--border-radius` | `radius-medium` |
+| `button--large-height` / `--medium-height` / `--small-height` | 56px / 48px / 40px (터치 타깃 ≥ 40px) |
+| `button--large-padding-x` / `--medium-padding-x` / `--small-padding-x` | `space-6` / `space-5` / `space-4` |
+| `button--typo` | `typo-label` |
+| `button--transition` | `duration-normal` `easing-standard` |
 
----
+**card (ProductCard)**
 
-### 4-3. Component — 컴포넌트 색 토큰 (예시)
+| 토큰 | 참조 |
+|---|---|
+| `card--background` | `color-surface-raised` |
+| `card--border-color` | `color-border-divider` |
+| `card--border-radius` | `radius-medium` |
+| `card--padding-x` / `card--padding-y` | `space-inset-card` |
+| `card--shadow` / `card--shadow-hover` | `elevation-0` / `elevation-2` |
+| `card--image-border-radius` | `radius-medium` |
+| `card--title-typo` | `typo-title` |
+| `card--price-typo` / `card--price-color` | `typo-price` / `color-text-price` |
+| `card--transition` | `duration-slow` `easing-standard` (하나: `box-shadow .4s ease`) |
 
-패캠 스토어의 실제 컴포넌트에 대한 파생 토큰. semantic 을 참조한다.
+**input** (향후 검색 등)
 
-**버튼 (Primary)**
-| 토큰 | 값(참조) |
-|------|----------|
-| `--btn-primary-bg`          | `--color-brand-primary` |
-| `--btn-primary-bg-hover`    | red-600 |
-| `--btn-primary-bg-active`   | red-700 |
-| `--btn-primary-text`        | `--color-text-on-brand` |
-| `--btn-primary-focus`       | `--color-border-focus` |
+| 토큰 | 참조 |
+|---|---|
+| `input--background` | `color-surface-default` |
+| `input--border-color` / `-focus` / `-danger` | `color-border-input` / `-focus` / `color-border-danger` |
+| `input--border-radius` | `radius-medium` |
+| `input--height` | 48px |
+| `input--padding-x` | `space-4` |
+| `input--placeholder-color` | `color-text-disabled` |
 
-**상품 카드 (ProductCard)**
-| 토큰 | 값(참조) |
-|------|----------|
-| `--card-bg`            | `--color-bg-primary` |
-| `--card-border`        | `--color-border-default` |
-| `--card-shadow`        | shadow-md |
-| `--card-name`          | `--color-text-primary` |
-| `--card-price`         | `--color-text-primary` (강조), `--color-brand-primary` (프로모션) |
-| `--card-image-bg`      | `--color-bg-surface` |
+**badge**
 
-**헤더 (Header)**
-| 토큰 | 값(참조) |
-|------|----------|
-| `--header-bg`          | `--color-bg-primary` |
-| `--header-brand-text`  | `--color-text-primary` |
+| 토큰 | 참조 |
+|---|---|
+| `badge--point-background` / `-color` | `color-text-point` / `color-text-inverse` |
+| `badge--neutral-background` / `-color` | `color-surface-subtle` / `color-text-subtle` |
+| `badge--border-radius` | `radius-small` |
+| `badge--padding-x` / `-padding-y` | `space-2` / `space-1` |
 
 ---
 
-## 5. 타이포그래피 토큰 (Typography)
+## 7. 모드 설계
 
-### 5-1. 글꼴(Font Family)
+KRDS의 세 축을 그대로 따른다. 다크 모드는 별도로 두지 않는다(KRDS와 동일).
 
-패스트캠퍼스는 한글 콘텐츠 중심이다. 한글 웹 표준으로 **Pretendard** 를 권장(가변폰트, 사용 허가 무료), 폴백으로 시스템 산세리프.
+| 모드 축 | 값 | 전환 방법 | 바뀌는 토큰 |
+|---|---|---|---|
+| **색상 모드** | `default` / `high-contrast`(선명한 화면) | `<html data-mode="high-contrast">` | Semantic `color-*`, `elevation-*` |
+| **반응형** | `large` / `small` | `@media (max-width: 1023px)` = small | Semantic `typo-*` 크기, `space-inset-*`, `space-gutter-*`, `space-gap-grid` |
+| **사용자 설정** | `prefers-reduced-motion` | 미디어 쿼리 | `duration-*` → 0ms |
+
+- 선명한 화면 모드 값은 **모든 텍스트 쌍 7:1 이상**(WCAG AAA)을 목표로 한다. 위 표의 고대비 값은 검정 배경 기준 7.75~21:1.
+- 전환 지점은 Semantic뿐이다. Component·Primitive는 모드별 값이 없다.
+
+---
+
+## 8. 구현 구조
+
+빌드 도구(Style Dictionary 등) 없이 **CSS 파일 하나가 단일 출처**다. 토큰 수가 적고 소비처가 이 앱 하나뿐이라 JSON → CSS 변환 단계를 두지 않았다. Figma 연동 등 소비처가 늘어나면 그때 JSON 원본 + 빌드 단계를 도입한다.
 
 ```
---font-family-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
-                    "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans KR", Arial, sans-serif;
+src/app/tokens.css
+  1. PRIMITIVE   :root                          --hn-color-green-60 …
+  2. SEMANTIC    :root                          기본 모드 · large
+                 @media (max-width: 1023px)     small (크기·간격만)
+                 :root[data-mode="high-contrast"] 선명한 화면 (색·그림자만)
+                 @media (prefers-reduced-motion) duration → 0
+  3. COMPONENT   :root                          --hn-button--* --hn-card--* --hn-input--* --hn-badge--*
+  4. TAILWIND 브리지  @theme inline            Tailwind 유틸 이름 → hn 토큰
+  5. 호환 별칭   :root                          이전 토큰 이름 → hn 토큰 (deprecated, §12)
+src/app/globals.css   body·포커스 링에 Semantic 토큰 적용
 ```
 
-### 5-2. Primitive — 폰트 사이즈/굵기/행간
+**컴포넌트에서 쓰는 법** — 이 코드베이스의 기존 관례대로 Tailwind 임의값 구문으로 참조한다.
 
-**사이즈 (rem, 1rem = 16px)**
-| 토큰 | 값 |
-|------|-----|
-| `--fc-font-size-2xs` | `0.75rem` (12px) |
-| `--fc-font-size-xs`  | `0.8125rem` (13px) |
-| `--fc-font-size-sm`  | `0.875rem` (14px) |
-| `--fc-font-size-base`| `1rem` (16px) |
-| `--fc-font-size-md`  | `1.125rem` (18px) |
-| `--fc-font-size-lg`  | `1.25rem` (20px) |
-| `--fc-font-size-xl`  | `1.5rem` (24px) |
-| `--fc-font-size-2xl` | `1.875rem` (30px) |
-| `--fc-font-size-3xl` | `2.25rem` (36px) |
-| `--fc-font-size-4xl` | `3rem` (48px) |
+| 용도 | 예 |
+|---|---|
+| 색 | `bg-(--hn-color-surface-default)` `text-(--hn-color-text-subtle)` `border-(--hn-color-border-input)` |
+| 타이포 (font 단축표기) | `[font:var(--hn-typo-heading-2)]` `[font:var(--hn-card--price-typo)]` |
+| 간격 | `p-(--hn-space-inset-card)` `gap-(--hn-space-gap-grid)` |
+| 라운드·그림자 | `rounded-(--hn-radius-medium)` `shadow-(--hn-elevation-2)` |
 
-**굵기**
-| 토큰 | 값 |
-|------|-----|
-| `--fc-font-weight-regular` | `400` |
-| `--fc-font-weight-medium`  | `500` |
-| `--fc-font-weight-semibold`| `600` |
-| `--fc-font-weight-bold`    | `700` |
-| `--fc-font-weight-extra-bold` | `800` |
+**Tailwind 브리지 규칙**
 
-**행간 (Line Height, 배율)**
-| 토큰 | 값 |
-|------|-----|
-| `--fc-line-height-tight`   | `1.25` |
-| `--fc-line-height-normal`  | `1.5` |
-| `--fc-line-height-relaxed` | `1.75` |
+- 기본 색 팔레트는 `--color-*: initial`로 껐다. `bg-red-500` 같은 클래스는 생성되지 않는다.
+- 색 유틸(`bg-surface-default` 같은)은 만들지 않았다. 호환 별칭 `--color-text-primary`(본문색)와 새 Semantic `text-primary`(링크색)의 이름이 겹쳐 혼동되기 때문이다. 별칭을 걷어낸 뒤 다시 검토한다.
+- 기존 화면이 쓰는 Tailwind 이름은 hn 토큰을 가리키게 연결했다.
 
-### 5-3. Semantic — 텍스트 스타일
-
-| 의미 토큰 | 사이즈 | 굵기 | 행간 | 용도 |
-|-----------|--------|------|------|------|
-| `--text-display`    | 3xl/4xl | bold(700) | tight | 랜딩·히어로 대제목 |
-| `--text-h1`         | 2xl     | bold      | tight | 페이지 제목 |
-| `--text-h2`         | xl      | bold      | tight | 섹션 제목 |
-| `--text-h3`         | md      | semibold  | normal | 카드 제목 |
-| `--text-body-lg`    | base    | regular   | relaxed | 본문(크게) |
-| `--text-body`       | sm      | regular   | normal | 본문(기본) |
-| `--text-body-sm`    | xs      | regular   | normal | 보조 설명 |
-| `--text-caption`    | 2xs     | medium    | normal | 캡션/라벨 |
-| `--text-price`      | md      | bold      | tight | 가격 강조 |
-| `--text-button`     | sm      | semibold  | normal | 버튼 라벨 |
-| `--text-link`       | sm      | medium    | normal | 링크 |
-
-> 상품 카드/상세에서 **가격은 `--text-price`** 를 쓴다. (PRD: 가격은 `formatPrice` 로 표시하되, 시각 강조는 이 토큰.)
+| Tailwind | hn 토큰 |
+|---|---|
+| `rounded-xs` / `-sm` / `-md` / `-lg` | `radius-small` / `radius-medium` / `radius-medium` / `radius-large` (`-sm`은 기존 화면에서 버튼·입력에 쓰여 medium으로 연결) |
+| `shadow-xs` / `-md` / `-lg` | `elevation-1` / `elevation-brand` / `elevation-2` |
+| `text-2xs` / `-sm` / `-base` / `-md` / `-lg` / `-xl` / `-2xl` / `-3xl` / `-4xl` | `font-size-12` / `14` / `16` / `18` / `20` / `24` / `30` / `36` / `48` |
+| `font-sans` | `font-family-base` |
 
 ---
 
-## 6. 간격 토큰 (Spacing)
+## 9. 운영 규칙
 
-KRDS의 "4, 8, 16, 20" 그리드를 따른다. 4px 단위를 기본으로 한 증강 스케일.
-
-| 토큰 | 값 | 용도 |
-|------|-----|------|
-| `--space-0`  | `0` |
-| `--space-1`  | `0.25rem` (4px) | 아이콘-텍스트 여백 |
-| `--space-2`  | `0.5rem` (8px) | 밀접 요소 간격 |
-| `--space-3`  | `0.75rem` (12px) | 라벨/캡션 간격 |
-| `--space-4`  | `1rem` (16px) | 카드 내부 패딩, 요소 간격 |
-| `--space-5`  | `1.25rem` (20px) | 섹션 내부 간격 |
-| `--space-6`  | `1.5rem` (24px) | 카드/그룹 간격 |
-| `--space-8`  | `2rem` (32px) | 큰 그룹 간격 |
-| `--space-10` | `2.5rem` (40px) | 섹션 여백 |
-| `--space-12` | `3rem` (48px) | 큰 섹션 여백 |
-| `--space-16` | `4rem` (64px) | 페이지 상단/하단 |
-| `--space-20` | `5rem` (80px) | 히어로/섹션 대여백 |
-
-> **규칙**: 홀수 파생값(예: 6, 14, 22)은 기본 스케일에 없으면 **새 토큰(예: `--space-6`)을 만들지 말고** 기존 값을 조합(예: `space-4 + space-2`)한다. 무한 파생을 막기 위함.
+| 규칙 | 내용 |
+|---|---|
+| 금지 | 컴포넌트 코드에 hex/px 직접 기입, Primitive 직접 참조, `color-brand-*`를 텍스트·버튼 배경에 사용 |
+| 신규 토큰 | Semantic으로 표현 가능하면 Component 토큰을 만들지 않는다. 같은 값이 3곳 이상 반복될 때 Semantic 추가를 검토 |
+| 값 변경 | Primitive 변경은 영향 범위 전체 확인 후. Semantic 매핑 변경은 대비 재검증 필수 |
+| 대비 검증 | 텍스트 4.5:1(대형 3:1), 비텍스트(테두리·아이콘·포커스) 3:1, 고대비 모드 7:1 |
+| 검사 자동화(권장) | 린트로 hex·임의 Tailwind 값(`bg-[#…]`) 사용 금지, 토큰 빌드 시 대비 검사 |
+| 버전 | 토큰 파일은 semver. 토큰 이름 변경·삭제 = major |
 
 ---
 
-## 7. 라운드 토큰 (Radius)
+## 10. 하나금융 원본 대비 주요 차이와 그 이유
 
-| 토큰 | 값 | 용도 |
-|------|-----|------|
-| `--radius-none` | `0` | |
-| `--radius-xs`   | `0.25rem` (4px) | 태그, 작은 요소 |
-| `--radius-sm`   | `0.5rem` (8px) | 입력 필드, 버튼 |
-| `--radius-md`   | `0.75rem` (12px) | 카드 |
-| `--radius-lg`   | `1rem` (16px) | 큰 카드, 모달 |
-| `--radius-xl`   | `1.5rem` (24px) | 히어로 이미지 |
-| `--radius-full` | `9999px` | 아바타, 원형 배지 |
-
----
-
-## 8. 효과/그림자 토큰 (Shadow & Elevation)
-
-| 토큰 | 값 | 용도 |
-|------|-----|------|
-| `--shadow-none` | `none` | 평면 요소 |
-| `--shadow-xs`   | `0 1px 2px rgba(0,0,0,0.05)` | 카드 기본 |
-| `--shadow-sm`   | `0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04)` | hover 카드 |
-| `--shadow-md`   | `0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.05)` | 카드 기본 그림자 |
-| `--shadow-lg`   | `0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.05)` | 모달/플로팅 |
-| `--shadow-xl`   | `0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.05)` | 오버레이 |
-
-**포커스 링(Ring)** — 접근성
-| 토큰 | 값 |
-|------|-----|
-| `--ring-width`   | `2px` |
-| `--ring-offset`  | `2px` |
-| `--ring-color`   | `--color-border-focus` (= `#174FE4`) |
-
-> **규칙**: 다크 모드에서는 그림자 강도를 낮춘다(`--shadow-md` 값의 opacity 를 절반으로). 그림자 토큰은 `:root`(라이트) / 다크에서 각각 정의.
+| 항목 | 하나금융 원본 | 이 설계 | 이유 |
+|---|---|---|---|
+| 주색 사용 | `#009178`을 텍스트·버튼에 그대로 사용 | 텍스트·버튼은 `#007a65` | 원본은 흰 배경 대비 3.95:1로 WCAG AA 미달 |
+| 포인트 레드 | `#ed1651` 텍스트 사용 | 텍스트는 `#d1003f` | 4.34:1 → 5.55:1 |
+| 구분선 `#ddd`를 입력 테두리로 사용 | 입력 테두리는 `#888` | 비텍스트 대비 3:1 확보 |
+| 루트 글꼴 | `html{font-size:10px}` | 16px 유지, rem 출력 | 사용자 글꼴 확대 설정 존중 |
+| 고대비 모드 | 없음 | KRDS 선명한 화면 모드 추가 | KRDS 기준 |
+| 값 혼용 | px와 rem 혼용(`16px`, `1.6rem`) | 토큰 단일화 | 일관성 |
 
 ---
 
-## 9. 토큰 네이밍 규칙 (Naming Convention)
+## 11. 확정된 결정
 
-KRDS 네이밍(대시 구분, `--namespace` 접두)을 따른다.
-
-```
---[namespace]-[category]-[semantic|primitive]-[scale|modifier]
-```
-
-| 부분 | 값 | 설명 |
-|------|-----|------|
-| namespace | `fc` | 패캠 스토어 |
-| category | `color / text / space / radius / shadow / ring / font` | 토큰 종류 |
-| level | `color-*` 는 생략, 나머지는 semantic 계층에서 `text-*` 등 | |
-| scale | `50~900` (색), `sm/md/lg` (크기) | |
-| modifier | `hover / active / disabled / focus` | 상태 접미 (컴포넌트 토큰) |
-
-**예시:**
-- Primitive: `--fc-red-500`, `--fc-font-size-md`, `--fc-space-4`
-- Semantic: `--color-text-primary`, `--text-body`, `--space-4`(재사용)
-- Component: `--btn-primary-bg`, `--btn-primary-bg-hover`, `--card-shadow`
+| 항목 | 결정 |
+|---|---|
+| 네임스페이스 | `hn` |
+| 서체 | Pretendard만 사용 (하나 전용 서체 `hana`는 라이선스 미확인으로 제외) |
+| 오류색 · 포인트색 | 둘 다 `red-60` 공유. 할인 배지와 오류를 구분할 필요가 생기면 분리 |
+| 다크 모드 | 두지 않음 (KRDS와 동일). 이전 토큰의 `prefers-color-scheme: dark` 대응은 제거 |
+| 기존 화면 | 수정하지 않고 호환 별칭으로 새 디자인 적용 (§12) |
 
 ---
 
-## 10. 구현 매핑 (기술 전환 가이드 — 참고용)
+## 12. 호환 별칭 (deprecated)
 
-> 본 섹션은 *방향*만 명시한다. 실제 코드 구현은 이 설계가 승인된 뒤 별도 작업으로 진행한다. (이 문서는 코드를 포함하지 않는다.)
+이전 토큰 체계(패스트캠퍼스 레드 기반)의 이름을 새 Semantic 토큰에 연결해 두었다. 기존 화면(Header, ProductCard, 상품 목록·상세, 로그인·회원가입, 404)은 코드 수정 없이 새 디자인으로 렌더링된다. **새 코드에서는 쓰지 않는다.** 화면을 `--hn-*`로 옮긴 뒤 `tokens.css` 5번 블록을 삭제한다.
 
-### Tailwind v4 — `@theme` 활용
+| 이전 이름 | 연결된 hn 토큰 |
+|---|---|
+| `--color-bg-primary` / `-surface` / `-subtle` / `-brand` | `surface-default` / `surface-subtle` / `surface-brand-subtle` / `action-primary` |
+| `--color-text-primary` / `-secondary` / `-tertiary` / `-inverse` | `text-basic` / `text-subtle` / `text-disabled` / `text-inverse` |
+| `--color-text-brand` / `-on-brand` | `text-primary` / `action-on-primary` |
+| `--color-border-default` / `-strong` / `-brand` / `-focus` | `border-divider` / `border-input` / `border-input-focus` / `border-focus-ring` |
+| `--color-brand-primary` / `-secondary` / `--color-accent` | `text-primary` / `brand-point` / `text-point` |
+| `--color-success` / `-warning` / `-danger` / `-info` | `status-*` |
+| `--ring-width` / `--ring-offset` | `focus-ring-width` / `focus-ring-offset` |
+| `--btn-primary-*` | `button--primary-*` |
+| `--card-*` | `card--*` (`--card-shadow` → `elevation-brand`) |
+| `--header-bg` / `--header-brand-text` | `surface-default` / `text-primary` |
 
-Tailwind v4 에서는 `@theme` 블록으로 토큰을 등록하면 유틸리티 클래스(`bg-red-500`, `text-neutral-900`)로 자동 생성된다.
+**별칭으로 해결되지 않는 알려진 차이** (화면을 옮길 때 고친다)
 
-```css
-@import "tailwindcss";
-
-@theme {
-  /* 색상: --color-{name}-{scale} 로 등록 */
-  --color-red-500: #ED234B;
-  --color-neutral-900: #121212;
-  /* 간격: --spacing-{n} */
-  --spacing-4: 1rem;
-  /* 라운드: --radius-md */
-  --radius-md: 0.75rem;
-  /* 그림자: --shadow-md */
-}
-```
-
-**매핑 원칙 (Primitive → Tailwind 유틸):**
-| Primitive 토큰 | Tailwind 등록 | 사용 예 |
-|----------------|---------------|---------|
-| `--fc-red-500` | `--color-red-500` | `bg-red-500` |
-| `--fc-neutral-900` | `--color-neutral-900` | `text-neutral-900` |
-| `--space-4` | `--spacing-4` | `p-4`, `gap-4` |
-| `--radius-md` | `--radius-md` | `rounded-md` |
-| `--shadow-md` | `--shadow-md` | `shadow-md` |
-
-> **Semantic 토큰은 CSS 변수(`:root`)로 유지**하고, Tailwind 의 `bg-(--color-text-primary)` 문법(임의값)으로 참조한다. 이렇게 하면 다크 모드에서 값만 교체된다.
-
----
-
-## 11. 접근성 기준 (A11y)
-
-| 항목 | 기준 | 근거 토큰 |
-|------|------|-----------|
-| 본문/배경 대비 | **AA(≥ 4.5:1)** | `--color-text-primary` vs `--color-bg-primary` |
-| 대제목 대비 | **AA(≥ 3:1)** | `--text-h1` vs 배경 |
-| 포커스 가시성 | 2px 링 + 2px offset | `--ring-*` |
-| 터치 타깃 | 최소 44×44px | `--space-10` 기준 |
-| 다크 모드 | `prefers-color-scheme` | semantic 다크 값 |
-
-> 브랜드 레드 `#ED234B` 위의 흰 텍스트는 대비 약 ~5.9:1 로 AA 를 충족한다. (검증 수치: JCh 기준 인접)
-
----
-
-## 12. 토큰 적용 매트릭스 (이 프로젝트 컴포넌트)
-
-| 컴포넌트 | 배경 | 텍스트 | 경계 | 라운드 | 그림자 | 간격 |
-|----------|------|--------|------|--------|--------|------|
-| **Header** | `--color-bg-primary` | `--color-text-primary`(브랜드명) | — | — | `--shadow-xs` | `--space-4` 패딩 |
-| **ProductCard** | `--color-bg-primary` | 이름 `--color-text-primary`, 가격 `--text-price` | `--color-border-default` | `--radius-md` | `--shadow-md`(hover `--shadow-lg`) | `--space-4` |
-| **목록 그리드** | `--color-bg-subtle` | — | — | — | — | `--space-6` gap |
-| **상세 이미지** | `--color-bg-surface` | — | — | `--radius-lg` | `--shadow-md` | — |
-| **가격 강조** | — | `--color-brand-primary` | — | — | — | — |
-| **목록으로 돌아가기** | `--color-bg-brand` | `--color-text-on-brand` | — | `--radius-sm` | — | `--space-2`~`4` |
-| **404 화면** | `--color-bg-primary` | `--color-text-secondary` | — | — | — | `--space-12` |
-
----
-
-## 13. 설계 결정 요약 (Why)
-
-| 결정 | 근거 |
-|------|------|
-| KRDS 3단계 구조 채택 | 프리미티브의 의미 소실 방지, 브랜드 변경 시 단일 수정 지점 |
-| 색은 패스트캠퍼스 실제 팔레트 | 브랜드 일관성. `#ED234B`(레드), `#50E3C2`(틸), `#FF7450`(오렌지) |
-| 반응형은 토큰이 아닌 브레이크포인트로 | 토큰 수를 늘리지 않고 Tailwind 표준 활용 |
-| 다크 모드는 semantic 값 교체 | 컴포넌트 코드는 토큰 이름을 그대로 유지 |
-| 간격은 4px 그리드 | KRDS 기준, 과도한 파생 방지 |
-| 가격은 `--text-price` + `formatPrice` | 시각 강조(토큰)와 포맷(유틸) 분리 |
-
----
-
-## 14. 다음 단계 (승인 후)
-
-1. 위 토큰 값 & 네이밍 **리뷰/확정**.
-2. `globals.css` 의 `@theme` + `:root` 에 토큰 등록 (코드 구현).
-3. `Header`, `ProductCard`, 목록/상세 페이지에 적용하며 토큰 검증.
-4. (선택) 다크 모드, 접근성 대비 검토.
+- 로그인·회원가입 입력창 테두리가 `--color-border-default`(= 구분선 `#ddd`)를 써서 비텍스트 대비 3:1에 못 미친다. 이전 체계(`#d3d3d3`)에서도 같았다. `--hn-input--border-color`로 옮기면 해결된다.
+- 상품 카드는 설계상 평상시 그림자가 없어야(`card--shadow` = `elevation-0`) 하지만, 기존 코드가 `shadow-md`를 써서 `elevation-brand`가 적용된다.
+- `--hn-typo-*`의 반응형 크기는 기존 화면에 적용되지 않는다. 기존 화면은 Tailwind 크기 유틸(`text-2xl` 등)을 고정값으로 쓴다.
