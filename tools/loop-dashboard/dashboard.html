@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>루프 비용 대시보드</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --line:#e3e6ea; --text:#1d2330; --muted:#6b7280; --accent:#2563eb; --accent2:#16a34a; --warn:#b45309; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { padding:20px 28px 8px; display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0; }
+  .muted { color:var(--muted); font-size:12px; }
+  main { padding:8px 28px 80px; }
+  .tiles { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .tile .label { color:var(--muted); font-size:12px; }
+  .tile .value { font-size:24px; font-weight:650; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 12px; }
+  .toolbar { display:flex; gap:16px; align-items:center; margin-bottom:10px; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { padding:7px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th { color:var(--muted); font-weight:500; font-size:12px; position:sticky; top:0; background:var(--card); }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:left; }
+  td.title { max-width:280px; overflow:hidden; text-overflow:ellipsis; }
+  td.proj { max-width:200px; overflow:hidden; text-overflow:ellipsis; }
+  tbody tr { cursor:pointer; }
+  tbody tr:hover { background:#f1f5ff; }
+  tbody tr.selected { background:#e5edff; }
+  .tablewrap { max-height:460px; overflow:auto; }
+  .badge { display:inline-block; font-size:11px; padding:1px 6px; border-radius:8px; background:#e8f0fe; color:var(--accent); }
+  .unpriced { color:var(--warn); }
+  .grid2 { display:grid; grid-template-columns:2fr 1fr; gap:16px; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; }
+  .kv dt { color:var(--muted); }
+  .kv dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+  .bar { height:10px; border-radius:5px; background:var(--accent); }
+  .bars .row { display:grid; grid-template-columns:150px 1fr 90px; gap:8px; align-items:center; margin:6px 0; font-variant-numeric:tabular-nums; }
+  .bars .row span:last-child { text-align:right; }
+  svg text { font-size:10px; fill:var(--muted); }
+  footer { position:fixed; bottom:0; left:0; right:0; background:#fff8eb; border-top:1px solid #f3dfb6; color:var(--warn); padding:8px 28px; font-size:12px; }
+  #error { color:#b91c1c; }
+  @media (max-width: 900px) { .tiles { grid-template-columns:repeat(2,1fr); } .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>루프 비용 대시보드</h1>
+  <span class="muted" id="generated">불러오는 중…</span>
+  <span id="error"></span>
+</header>
+<main>
+  <section class="tiles">
+    <div class="tile"><div class="label">총 루프 수</div><div class="value" id="tile-loops">-</div></div>
+    <div class="tile"><div class="label">활성 프로젝트 수</div><div class="value" id="tile-projects">-</div></div>
+    <div class="tile"><div class="label">합계 비용 (추정)</div><div class="value" id="tile-cost">-</div></div>
+    <div class="tile"><div class="label">합계 토큰</div><div class="value" id="tile-tokens">-</div></div>
+  </section>
+
+  <section class="card">
+    <h2>모델별 비용</h2>
+    <div class="bars" id="model-bars"></div>
+  </section>
+
+  <section class="card">
+    <div class="toolbar">
+      <h2 style="margin:0">세션(루프) 목록</h2>
+      <label><input type="checkbox" id="loop-only" checked> 루프 세션만 보기</label>
+      <span class="muted" id="row-count"></span>
+    </div>
+    <div class="tablewrap">
+      <table id="session-table">
+        <thead><tr>
+          <th>제목</th><th>프로젝트</th><th>발효 수</th><th>응답 수</th>
+          <th>입력</th><th>출력</th><th>캐시 쓰기</th><th>캐시 읽기</th>
+          <th>비용</th><th>반복당 비용</th><th>기간</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="detail" hidden>
+    <h2 id="detail-title"></h2>
+    <div class="grid2">
+      <div>
+        <div class="muted">컨텍스트 크기 추이 (응답별 입력+캐시 토큰, ▲ = 루프 발효)</div>
+        <div id="ctx-chart"></div>
+      </div>
+      <dl class="kv" id="detail-kv"></dl>
+    </div>
+    <h2 style="margin-top:16px">모델별 분해</h2>
+    <div class="bars" id="detail-models"></div>
+  </section>
+</main>
+<footer>비용은 단가표 기반 추정치입니다. 단가 미설정 모델은 토큰만 집계됩니다.</footer>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const fmtUsd = (v) => v == null ? "-" : "$" + (v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toFixed(4));
+const fmtTok = (n) => n >= 1e9 ? (n/1e9).toFixed(2)+"B" : n >= 1e6 ? (n/1e6).toFixed(2)+"M" : n >= 1e3 ? (n/1e3).toFixed(1)+"K" : String(n);
+const fmtDate = (iso) => new Date(iso).toLocaleString("ko-KR", { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit" });
+const fmtDur = (ms) => { const m = Math.round(ms/60000); return m < 60 ? m+"분" : m < 1440 ? (m/60).toFixed(1)+"시간" : (m/1440).toFixed(1)+"일"; };
+const projName = (slug) => slug.replace(/^-Users-[^-]+-?/, "") || "(홈)";
+const sumTok = (t) => t.input + t.output + t.cacheWrite5m + t.cacheWrite1h + t.cacheRead;
+const costCell = (s) => fmtUsd(s.costUsd) + (s.unpricedModels.length ? ' <span class="unpriced" title="단가 미설정: ' + esc(s.unpricedModels.join(", ")) + '">+단가 미설정</span>' : "");
+
+let data = null, selectedId = null;
+
+function visibleSessions() {
+  const loopOnly = $("#loop-only").checked;
+  return data.projects.flatMap((p) => p.sessions.map((s) => ({ ...s, slug: p.slug })))
+    .filter((s) => !loopOnly || s.isLoop)
+    .sort((a, b) => b.costUsd - a.costUsd);
+}
+
+function render() {
+  const rows = visibleSessions();
+  $("#tile-loops").textContent = rows.filter((s) => s.isLoop).length;
+  $("#tile-projects").textContent = new Set(rows.map((s) => s.slug)).size;
+  $("#tile-cost").textContent = fmtUsd(rows.reduce((a, s) => a + s.costUsd, 0));
+  $("#tile-tokens").textContent = fmtTok(rows.reduce((a, s) => a + sumTok(s.tokens), 0));
+  $("#row-count").textContent = rows.length + "개 세션";
+
+  // 모델별 비용 (보이는 세션 합계)
+  const models = new Map();
+  for (const s of rows) for (const m of s.byModel) {
+    const x = models.get(m.model) || { model: m.model, cost: 0, priced: m.costUsd != null, tokens: 0 };
+    x.cost += m.costUsd || 0; x.tokens += sumTok(m.tokens); models.set(m.model, x);
+  }
+  renderBars($("#model-bars"), [...models.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens));
+
+  $("#session-table tbody").innerHTML = rows.map((s) => `
+    <tr data-id="${esc(s.sessionId)}" class="${s.sessionId === selectedId ? "selected" : ""}">
+      <td class="title" title="${esc(s.title)}">${esc(s.title)} ${s.isLoop ? '<span class="badge">루프</span>' : ""}</td>
+      <td class="proj" title="${esc(s.slug)}">${esc(projName(s.slug))}</td>
+      <td>${s.firings}</td><td>${s.messages}</td>
+      <td>${fmtTok(s.tokens.input)}</td><td>${fmtTok(s.tokens.output)}</td>
+      <td>${fmtTok(s.tokens.cacheWrite5m + s.tokens.cacheWrite1h)}</td><td>${fmtTok(s.tokens.cacheRead)}</td>
+      <td>${costCell(s)}</td><td>${s.isLoop ? fmtUsd(s.costPerFiringUsd) : "-"}</td>
+      <td>${fmtDate(s.firstSeen)} ~ ${fmtDate(s.lastSeen)}</td>
+    </tr>`).join("");
+
+  const sel = rows.find((s) => s.sessionId === selectedId);
+  if (sel) renderDetail(sel); else $("#detail").hidden = true;
+}
+
+function renderBars(el, items) {
+  const max = Math.max(...items.map((x) => x.cost), 1e-9);
+  el.innerHTML = items.map((x) => `
+    <div class="row"><span>${esc(x.model)}</span>
+      <div>${x.priced ? `<div class="bar" style="width:${Math.max(1, x.cost / max * 100)}%"></div>` : '<span class="unpriced">단가 미설정</span>'}</div>
+      <span>${x.priced ? fmtUsd(x.cost) : fmtTok(x.tokens) + " 토큰"}</span></div>`).join("") || '<span class="muted">데이터 없음</span>';
+}
+
+function renderDetail(s) {
+  $("#detail").hidden = false;
+  $("#detail-title").textContent = s.title + " — " + projName(s.slug);
+  const kv = [
+    ["누적 비용", costCell(s)],
+    ["발효 수", s.firings],
+    ["반복당 비용", fmtUsd(s.costPerFiringUsd)],
+    ["응답 수", s.messages],
+    ["캐시 읽기 비중", s.cacheReadRatio == null ? "-" : (s.cacheReadRatio * 100).toFixed(1) + "%"],
+    ["서브에이전트 비용", fmtUsd(s.subagentCostUsd) + (s.costUsd > 0 ? ` (${(s.subagentCostUsd / s.costUsd * 100).toFixed(1)}%)` : "")],
+    ["입력", fmtTok(s.tokens.input)], ["출력", fmtTok(s.tokens.output)],
+    ["캐시 쓰기 5분", fmtTok(s.tokens.cacheWrite5m)], ["캐시 쓰기 1시간", fmtTok(s.tokens.cacheWrite1h)],
+    ["캐시 읽기", fmtTok(s.tokens.cacheRead)],
+    ["활동 기간", `${fmtDate(s.firstSeen)} ~ ${fmtDate(s.lastSeen)} (${fmtDur(new Date(s.lastSeen) - new Date(s.firstSeen))})`],
+  ];
+  $("#detail-kv").innerHTML = kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  renderBars($("#detail-models"), s.byModel.map((m) => ({ model: m.model, cost: m.costUsd || 0, priced: m.costUsd != null, tokens: sumTok(m.tokens) })));
+  $("#ctx-chart").innerHTML = ctxChart(s);
+}
+
+function ctxChart(s) {
+  const W = 640, H = 220, L = 52, R = 10, T = 10, B = 26;
+  const pts = s.perMessage.filter((m) => !m.sub);
+  if (pts.length === 0) return '<span class="muted">메인 세션 응답 없음</span>';
+  const t0 = new Date(s.firstSeen).getTime(), t1 = Math.max(new Date(s.lastSeen).getTime(), t0 + 1);
+  const ymax = Math.max(...pts.map((p) => p.ctxTokens), 1);
+  const x = (ts) => L + (new Date(ts).getTime() - t0) / (t1 - t0) * (W - L - R);
+  const y = (v) => T + (1 - v / ymax) * (H - T - B);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p.ts).toFixed(1)},${y(p.ctxTokens).toFixed(1)}`).join("");
+  const ticks = [0, 0.5, 1].map((f) => `<line x1="${L}" x2="${W - R}" y1="${y(ymax * f)}" y2="${y(ymax * f)}" stroke="#eef0f3"/><text x="${L - 6}" y="${y(ymax * f) + 3}" text-anchor="end">${fmtTok(Math.round(ymax * f))}</text>`).join("");
+  const fires = (s.firingTimes || []).map((ts) => `<path d="M${x(ts)},${H - B + 2} l-4,8 h8 z" fill="#16a34a"><title>발효 ${fmtDate(ts)}</title></path>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="컨텍스트 크기 추이">
+    ${ticks}
+    <path d="${line}" fill="none" stroke="#2563eb" stroke-width="1.6"/>
+    ${pts.map((p) => `<circle cx="${x(p.ts)}" cy="${y(p.ctxTokens)}" r="2" fill="#2563eb"><title>${fmtDate(p.ts)} · ${fmtTok(p.ctxTokens)} · ${fmtUsd(p.costUsd)}</title></circle>`).join("")}
+    ${fires}
+    <text x="${L}" y="${H - 2}">${fmtDate(s.firstSeen)}</text><text x="${W - R}" y="${H - 2}" text-anchor="end">${fmtDate(s.lastSeen)}</text>
+  </svg>`;
+}
+
+$("#session-table tbody").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr"); if (!tr) return;
+  selectedId = tr.dataset.id; render();
+  $("#detail").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+$("#loop-only").addEventListener("change", render);
+
+fetch("/api/sessions").then((r) => r.json()).then((d) => {
+  if (d.error) throw new Error(d.error);
+  data = d;
+  $("#generated").textContent = "수집 시각 " + new Date(d.generatedAt).toLocaleString("ko-KR") + " · 새로고침하면 최신 반영";
+  render();
+}).catch((e) => { $("#error").textContent = "불러오기 실패: " + e.message; });
+</script>
+</body>
+</html>

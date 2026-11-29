@@ -1,0 +1,12 @@
+{
+  "_note": "1M 토큰당 USD. 2026-11 공식 목록 단가 기준 — 최신값은 공식 요금 페이지에서 확인할 것. cacheWrite5m/cacheWrite1h/cacheRead를 생략하면 입력 단가 × 1.25 / 2.0 / 0.1 로 계산한다. 단가가 null이거나 표에 없는 모델은 '단가 미설정'으로 표시한다.",
+  "krwPerUsd": null,
+  "models": {
+    "claude-opus-5-5":   { "input": 4,   "output": 20,  "cacheWrite5m": 5,    "cacheWrite1h": 8,  "cacheRead": 0.2 },
+    "claude-fable-5-2":  { "input": 8,   "output": 40,  "cacheWrite5m": 10,   "cacheWrite1h": 16, "cacheRead": 0.2 },
+    "claude-fable-5-1":  { "input": 10,  "output": 50,  "cacheWrite5m": 12.5, "cacheWrite1h": 20, "cacheRead": 0.25 },
+    "claude-sonnet-5-5": { "input": 2,   "output": 10,  "cacheWrite5m": 2.5,  "cacheWrite1h": 4,  "cacheRead": 0.1 },
+    "claude-haiku-5-5":  { "input": 0.1, "output": 0.5 },
+    "claude-sonnet-4-6": { "input": 3,   "output": 15 }
+  }
+}
