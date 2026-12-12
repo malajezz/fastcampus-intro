@@ -12,7 +12,8 @@ let cached = null;
 
 http
   .createServer((req, res) => {
-    const url = new URL(req.url, "http://localhost");
+    let url;
+    try { url = new URL(req.url, "http://localhost"); } catch { res.writeHead(400).end(); return; }
     if (url.pathname === "/") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end(fs.readFileSync(path.join(HERE, "dashboard.html")));

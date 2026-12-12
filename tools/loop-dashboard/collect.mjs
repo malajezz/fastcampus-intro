@@ -12,8 +12,12 @@ const PROJECTS_DIR = path.join(
   "projects",
 );
 
-// 서브에이전트 완료 알림도 enqueue 로 남는다. 이건 루프 발효가 아니므로 제외한다.
-const NOTIFICATION_PREFIXES = ["<agent-message", "<task-notification"];
+// 반복 예약 도구 호출이면 예약된 프롬프트를, 아니면 null 을 돌려준다 (1회성 CronCreate 는 루프가 아님)
+function scheduledPrompt(block) {
+  if (block.type !== "tool_use" || typeof block.input?.prompt !== "string") return null;
+  const repeats = block.name === "ScheduleWakeup" || (block.name === "CronCreate" && block.input.recurring !== false);
+  return repeats ? block.input.prompt.trim() : null;
+}
 
 // 사용자가 직접 입력한 /loop 명령인지 (도구 결과 속 문자열은 제외)
 function isLoopPrompt(content) {
@@ -27,8 +31,10 @@ function loadPrices() {
 }
 
 // 1M 토큰당 단가. 캐시 단가 생략 시 입력 단가 × 공식 배율.
-function rateFor(prices, model) {
-  const p = prices.models[model];
+// longPrompt 가 있는 모델은 프롬프트(캐시 포함)가 overTokens 를 넘는 요청 전체에 그 단가를 쓴다.
+function rateFor(prices, model, promptTokens) {
+  let p = prices.models[model];
+  if (p?.longPrompt && promptTokens > p.longPrompt.overTokens) p = p.longPrompt;
   if (!p || p.input == null || p.output == null) return null;
   return {
     input: p.input,
@@ -47,7 +53,7 @@ function parseFile(file, isSub) {
   const hit = fileCache.get(file);
   if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.result;
 
-  const result = { messages: new Map(), title: null, firings: [], loopCommand: false };
+  const result = { messages: new Map(), title: null, enqueues: [], scheduled: new Set(), loopCommand: false };
   for (const line of fs.readFileSync(file, "utf8").split("\n")) {
     if (!line) continue;
     // 빠른 사전 필터: 필요한 줄만 JSON.parse
@@ -61,8 +67,13 @@ function parseFile(file, isSub) {
     if (isLoopCmd && o.type === "user" && isLoopPrompt(o.message?.content)) result.loopCommand = true;
     if (o.type === "ai-title" && o.aiTitle) result.title = o.aiTitle;
     if (o.type === "queue-operation" && o.operation === "enqueue") {
-      const c = typeof o.content === "string" ? o.content.trimStart() : "";
-      if (!NOTIFICATION_PREFIXES.some((p) => c.startsWith(p))) result.firings.push(o.timestamp);
+      result.enqueues.push({ ts: o.timestamp, text: typeof o.content === "string" ? o.content.trim() : "" });
+    }
+    if (o.type === "assistant" && Array.isArray(o.message?.content)) {
+      for (const block of o.message.content) {
+        const prompt = scheduledPrompt(block);
+        if (prompt) result.scheduled.add(prompt);
+      }
     }
     if (o.type === "assistant" && o.message?.usage && o.message.id) {
       const u = o.message.usage;
@@ -92,7 +103,8 @@ function parseFile(file, isSub) {
 
 const zeroTokens = () => ({ input: 0, output: 0, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0 });
 function addTokens(a, b) { for (const k in a) a[k] += b[k]; }
-const tokenSum = (t) => t.input + t.output + t.cacheWrite5m + t.cacheWrite1h + t.cacheRead;
+const promptSum = (t) => t.input + t.cacheWrite5m + t.cacheWrite1h + t.cacheRead;
+const tokenSum = (t) => promptSum(t) + t.output;
 
 function messageCost(rate, t) {
   if (!rate) return null;
@@ -115,12 +127,13 @@ function buildSession(sessionId, mainFile, subFiles, prices) {
   const tokens = zeroTokens();
   const byModel = new Map();
   const unpriced = new Set();
-  let cost = 0, subCost = 0;
+  // 단가가 있는 응답이 하나도 없으면 null 로 남는다 (0달러로 보이지 않게)
+  let cost = null, subCost = subFiles.length ? null : 0, subUnpriced = false;
   const perMessage = [];
   for (const m of all.values()) {
     if (tokenSum(m.t) === 0) continue; // <synthetic> 등 빈 응답
-    const c = messageCost(rateFor(prices, m.model), m.t);
-    if (c == null) unpriced.add(m.model);
+    const c = messageCost(rateFor(prices, m.model, promptSum(m.t)), m.t);
+    if (c == null) { unpriced.add(m.model); if (m.sub) subUnpriced = true; }
     else { cost += c; if (m.sub) subCost += c; }
     addTokens(tokens, m.t);
     const bm = byModel.get(m.model) || { model: m.model, costUsd: c == null ? null : 0, messages: 0, tokens: zeroTokens() };
@@ -132,31 +145,35 @@ function buildSession(sessionId, mainFile, subFiles, prices) {
       ts: m.ts,
       model: m.model,
       sub: m.sub,
-      ctxTokens: m.t.input + m.t.cacheWrite5m + m.t.cacheWrite1h + m.t.cacheRead,
+      ctxTokens: promptSum(m.t),
       costUsd: c,
     });
   }
   if (perMessage.length === 0) return null;
   perMessage.sort((a, b) => (a.ts < b.ts ? -1 : 1));
 
-  const firings = main.firings.length;
-  const inputSide = tokens.input + tokens.cacheWrite5m + tokens.cacheWrite1h + tokens.cacheRead;
+  // 직접 입력해 대기열에 쌓인 프롬프트·완료 알림도 enqueue 로 남으므로, 예약된 프롬프트와 같은 것만 발효로 센다
+  const firingTimes = main.enqueues.filter((q) => main.scheduled.has(q.text)).map((q) => q.ts);
+  const firings = firingTimes.length;
+  const inputSide = promptSum(tokens);
+  if (subCost == null && !subUnpriced) subCost = 0; // 서브에이전트 응답이 없는 경우
   return {
     sessionId,
     title: main.title || sessionId.slice(0, 8),
-    // 헤드리스(claude -p) 실행은 첫 프롬프트가 enqueue 1회로 남으므로, 2회 이상 또는 /loop 명령이 있어야 루프
-    isLoop: firings >= 2 || main.loopCommand,
+    // 예약 근거(/loop 명령 또는 반복 예약 도구 호출)가 있어야 루프
+    isLoop: main.loopCommand || main.scheduled.size > 0,
     firstSeen: perMessage[0].ts,
     lastSeen: perMessage[perMessage.length - 1].ts,
     firings,
-    firingTimes: main.firings,
+    firingTimes,
     messages: perMessage.length,
     tokens,
     costUsd: cost,
     unpricedModels: [...unpriced],
-    costPerFiringUsd: firings > 0 ? cost / firings : null,
+    costPerFiringUsd: firings > 0 && cost != null ? cost / firings : null,
     cacheReadRatio: inputSide > 0 ? tokens.cacheRead / inputSide : null,
     subagentCostUsd: subCost,
+    subagentUnpriced: subUnpriced,
     subagentFiles: subFiles.length,
     byModel: [...byModel.values()].sort((a, b) => (b.costUsd ?? -1) - (a.costUsd ?? -1)),
     perMessage,
@@ -182,7 +199,7 @@ export function collect() {
       if (s) sessions.push(s);
     }
     if (sessions.length) {
-      sessions.sort((a, b) => b.costUsd - a.costUsd);
+      sessions.sort((a, b) => (b.costUsd ?? -1) - (a.costUsd ?? -1));
       projects.push({ slug, sessions });
     }
   }
@@ -198,16 +215,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const rows = data.projects
       .flatMap((p) => p.sessions.map((s) => ({ ...s, slug: p.slug })))
       .filter((s) => process.argv.includes("--all") || s.isLoop)
-      .sort((a, b) => b.costUsd - a.costUsd);
+      .sort((a, b) => (b.costUsd ?? -1) - (a.costUsd ?? -1));
     console.table(rows.map((s) => ({
       제목: s.title.slice(0, 40),
       프로젝트: s.slug.slice(-28),
       발효: s.firings,
       응답: s.messages,
-      "비용($)": s.costUsd.toFixed(4) + (s.unpricedModels.length ? " *" : ""),
-      "반복당($)": s.costPerFiringUsd?.toFixed(4) ?? "-",
+      "비용($)": s.costUsd == null ? "단가 미설정" : s.costUsd.toFixed(4) + (s.unpricedModels.length ? " *" : ""),
+      "반복당($)": s.costPerFiringUsd == null ? (s.firings && s.costUsd == null ? "단가 미설정" : "-") : s.costPerFiringUsd.toFixed(4) + (s.unpricedModels.length ? " *" : ""),
       캐시읽기: s.cacheReadRatio == null ? "-" : (s.cacheReadRatio * 100).toFixed(1) + "%",
     })));
-    console.log(`루프 세션 ${rows.length}개 · 합계 $${rows.reduce((a, s) => a + s.costUsd, 0).toFixed(4)} (추정치, * = 단가 미설정 모델 포함)`);
+    console.log(`루프 세션 ${rows.length}개 · 합계 $${rows.reduce((a, s) => a + s.costUsd, 0).toFixed(4)} (추정치, * 및 "단가 미설정" = 단가 없는 모델 비용 미포함)`);
   }
 }
